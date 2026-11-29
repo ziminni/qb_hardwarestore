@@ -120,9 +120,11 @@ void main() {
     );
     expect(find.text('12.00'), findsOneWidget);
     expect(find.text('10.00'), findsOneWidget);
-    expect(find.byType(Switch), findsOneWidget);
+    // The tender-fee rows carry their own switches; this is the VAT one.
+    final vat = find.byKey(const ValueKey('settings-vat-registered'));
+    expect(vat, findsOneWidget);
     expect(
-      tester.widget<Switch>(find.byType(Switch)).value,
+      tester.widget<Switch>(vat).value,
       isTrue,
       reason: 'VAT registered comes from the server, not a local default',
     );
@@ -163,7 +165,7 @@ void main() {
     expect(_field('VAT rate (%)'), findsNothing);
     expect(_field('Discount cap (%)'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byKey(const ValueKey('settings-vat-registered')));
     await tester.pumpAndSettle();
 
     expect(_field('VAT rate (%)'), findsOneWidget);

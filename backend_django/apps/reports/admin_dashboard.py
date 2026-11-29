@@ -14,12 +14,13 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
-from django.db.models.functions import TruncDate
+from django.db.models.functions import Round, TruncDate
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
 from apps.users.permissions import IsAdminRole
+from common.quantities import base_qty_sql, format_qty
 
 ZERO = Decimal(0)
 
@@ -170,11 +171,26 @@ def _sales(today):
         SalesItem.objects.filter(
             transaction__in=sales.filter(trans_date__date__gte=month_start)
         )
+        # One row per product variant, its quantity in the BASE unit: 3 bags and a
+        # half bag are 3.5 BAG, not "4" (raw selling-unit quantities added up).
         .values(
+            "variant_uom__variant_id",
             "variant_uom__variant__product__base_name",
             "variant_uom__variant__variant_name",
+            "variant_uom__variant__base_uom__code",
         )
-        .annotate(total=Sum("subtotal"), qty=Sum("qty"))
+        .annotate(
+            total=Sum("subtotal"),
+            qty=Round(
+                Sum(
+                    ExpressionWrapper(
+                        base_qty_sql("qty", "variant_uom"),
+                        output_field=DecimalField(max_digits=24, decimal_places=6),
+                    )
+                ),
+                6,
+            ),
+        )
         .order_by("-total")[:5]
     )
     by_cashier = (
@@ -268,7 +284,8 @@ def _sales(today):
             {
                 "name": f"{row['variant_uom__variant__product__base_name']} — "
                 f"{row['variant_uom__variant__variant_name']}",
-                "qty": f"{row['qty']:.2f}",
+                "qty": format_qty(row["qty"] or 0),
+                "uom": row["variant_uom__variant__base_uom__code"],
                 "total": _money(row["total"]),
             }
             for row in top

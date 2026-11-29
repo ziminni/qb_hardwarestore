@@ -61,7 +61,9 @@ void main() {
       expect(find.text('Stock location'), findsOneWidget);
       expect(find.text('All locations'), findsOneWidget);
       expect(
-        find.textContaining('stock available at the chosen location'),
+        // 092994d5: the filter follows each product's ASSIGNED location
+        // (the row badge), not where stock happens to be.
+        find.textContaining('assigned storage location'),
         findsOneWidget,
         reason: 'the filter must say what it shows',
       );

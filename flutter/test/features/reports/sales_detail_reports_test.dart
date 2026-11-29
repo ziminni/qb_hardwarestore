@@ -265,6 +265,43 @@ class _UncostedItemRepository extends _StubSalesDetailRepository {
   );
 }
 
+/// Cement sold as 10 whole bags and one opened half bag: the server reports ONE
+/// product line of 10.5 bags in its base unit.
+class _OpenedBagItemRepository extends _StubSalesDetailRepository {
+  @override
+  Future<SalesByItemReport> fetchSalesByItem({
+    String? from,
+    String? to,
+  }) async => SalesByItemReport.fromJson(
+    _paged(
+      totals: {
+        'variant_count': 1,
+        'qty_base': '10.50',
+        'net_merchandise': '2730.00',
+        'cogs': '2100.00',
+        'gross_profit': '630.00',
+        'missing_cost_deductions': 0,
+      },
+      results: [
+        {
+          'variant_id': 7,
+          'sku': 'CEM-40',
+          'product': 'Cement',
+          'variant': '40kg',
+          'uom': 'BAG',
+          'qty_base': '10.50',
+          'merchandise_gross': '2730.00',
+          'discounts': '0.00',
+          'net_merchandise': '2730.00',
+          'cogs': '2100.00',
+          'gross_profit': '630.00',
+          'missing_cost_deductions': 0,
+        },
+      ],
+    ),
+  );
+}
+
 void main() {
   test('the seven sales detail cards are live', () {
     for (final id in _salesDetailIds) {
@@ -535,6 +572,31 @@ void main() {
         reason: '${entry.key} has an endpoint now',
       );
     }
+  });
+
+  testWidgets('item-wise shows one product line in its base unit', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        ReportViewerView(
+          report: reportById('item-wise')!,
+          repository: _OpenedBagItemRepository(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final table = find.byKey(const ValueKey('report-viewer-table'));
+    // 10 bags and a half bag are ONE product: "10.5 BAG", with the unit named,
+    // so a manager never reads "10.5" without knowing 10.5 of what.
+    expect(
+      find.descendant(of: table, matching: find.text('10.5 BAG')),
+      findsOneWidget,
+    );
+    // The KPI counts products, not selling units.
+    expect(find.text('Products'), findsOneWidget);
+    expect(find.text('Selling units'), findsNothing);
   });
 
   testWidgets('an item with no cost reads as unknown, never as ₱0.00', (

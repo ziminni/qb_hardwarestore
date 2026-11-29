@@ -96,9 +96,10 @@ class _PosSaleQuantityDialogState extends State<PosSaleQuantityDialog> {
                   controller: _quantity,
                   autofocus: true,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  inputFormatters: decimalInputFormatters(
-                    maxDecimals: _selected.isWhole ? 0 : 2,
-                  ),
+                  // The point is accepted even for a whole unit: dropping it
+                  // silently turned "1.5" typed key by key into "15". The
+                  // validator refuses the fraction in words instead.
+                  inputFormatters: decimalInputFormatters(),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),

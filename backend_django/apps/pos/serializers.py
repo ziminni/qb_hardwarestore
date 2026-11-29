@@ -176,6 +176,16 @@ class SalesItemSerializer(serializers.ModelSerializer):
     stored_at_name = serializers.SerializerMethodField()
     pick_up = serializers.SerializerMethodField()
     fifo_batches = serializers.SerializerMethodField()
+    # Which product this line is, and how much of its BASE unit it took, so a
+    # list that ranks products can add a half bag or 3 KG to the whole bags sold
+    # without a second copy of the conversion rule (`to_base_qty`).
+    product_variant_id = serializers.IntegerField(
+        source="variant_uom.variant_id", read_only=True
+    )
+    base_uom_code = serializers.CharField(
+        source="variant_uom.variant.base_uom.code", read_only=True
+    )
+    qty_base = serializers.SerializerMethodField()
 
     class Meta:
         model = SalesItem
@@ -184,6 +194,9 @@ class SalesItemSerializer(serializers.ModelSerializer):
             "transaction",
             "variant_uom",
             "variant_uom_code",
+            "product_variant_id",
+            "base_uom_code",
+            "qty_base",
             "product_name",
             "variant_name",
             "qty",
@@ -195,6 +208,9 @@ class SalesItemSerializer(serializers.ModelSerializer):
             "fifo_batches",
         ]
         read_only_fields = ["id", "subtotal"]
+
+    def get_qty_base(self, obj):
+        return format_qty(to_base_qty(obj.variant_uom, obj.qty))
 
     def get_fifo_batches(self, obj):
         # `.all()` reads the viewsets' `deductions__batch__*` prefetch; a fresh

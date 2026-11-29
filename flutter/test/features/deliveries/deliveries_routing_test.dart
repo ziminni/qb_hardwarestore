@@ -143,7 +143,13 @@ void main() {
       final source = _read(
         'lib/features/deliveries/views/deliveries_page.dart',
       );
-      expect(source, contains("AppDestinations.indexOf(\n          'deliveries',\n          AppAreas.pos,"));
+      // Whitespace-tolerant: a Windows checkout has CRLF line ends.
+      expect(
+        RegExp(
+          r"AppDestinations\.indexOf\(\s*'deliveries',\s*AppAreas\.pos,",
+        ).hasMatch(source),
+        isTrue,
+      );
       expect(source, contains('posNavigationItems'));
       expect(source, contains('class PosDeliveriesPage'));
     });

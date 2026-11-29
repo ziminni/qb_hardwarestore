@@ -47,11 +47,26 @@ class TransactionLineItem {
     this.storedAtName = '',
     this.pickUp = const [],
     this.fifoBatches = const [],
+    this.variantId,
+    this.qtyBase,
+    this.baseUomCode = '',
   });
 
   final int variantUomId;
   final String variantUomCode;
+
+  /// In the selling unit: one half bag is 1 here.
   final double qty;
+
+  /// The product variant this selling unit belongs to. Null on an older server.
+  final int? variantId;
+
+  /// [qty] in the variant's base unit, converted by the server: one half bag is
+  /// 0.5 here. Null on an older server.
+  final double? qtyBase;
+
+  /// The base unit's code ("BAG"), the unit [qtyBase] is in.
+  final String baseUomCode;
   final double unitPrice;
   final double subtotal;
   final String productName;
@@ -74,6 +89,15 @@ class TransactionLineItem {
         variantUomId: intField(json, 'variant_uom'),
         variantUomCode: stringField(json, 'variant_uom_code'),
         qty: decimalField(json, 'qty'),
+        variantId: json['product_variant_id'] is int
+            ? json['product_variant_id'] as int
+            : null,
+        qtyBase: json['qty_base'] == null
+            ? null
+            : double.tryParse('${json['qty_base']}'),
+        baseUomCode: json['base_uom_code'] is String
+            ? json['base_uom_code'] as String
+            : '',
         unitPrice: decimalField(json, 'unit_price'),
         subtotal: decimalField(json, 'subtotal'),
         productName: json['product_name'] is String

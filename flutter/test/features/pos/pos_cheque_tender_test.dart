@@ -51,10 +51,7 @@ Future<void> _openChequeDialog(
   );
   await tester.tap(find.byKey(const ValueKey('pos-add-tender')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('pos-tender-method-1')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Cheque').last);
-  await tester.pumpAndSettle();
+  await chooseTenderMethod(tester, 1, 'Cheque');
   await tester.enterText(
     find.byKey(const ValueKey('pos-tender-amount-1')),
     '8',

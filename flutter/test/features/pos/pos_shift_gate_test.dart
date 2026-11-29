@@ -228,6 +228,6 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Close shift'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cash counted'), findsOneWidget);
+    expect(find.text('Actual cash counted in drawer'), findsOneWidget);
   });
 }

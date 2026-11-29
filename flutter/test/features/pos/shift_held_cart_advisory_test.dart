@@ -204,7 +204,7 @@ void main() {
       final viewmodel = await _openCloseDialog(tester, heldCarts: 2);
 
       await tester.enterText(
-        find.widgetWithText(TextField, 'Cash counted'),
+        find.widgetWithText(TextField, 'Actual cash counted in drawer'),
         '7000',
       );
       await tester.pumpAndSettle();

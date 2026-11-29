@@ -358,8 +358,9 @@ void main() {
   ) async {
     await _pump(tester, rows: [_entry(projectName: '2-Storey House Mandaue')]);
 
+    // The row's caption reads "Project: <name>" under the customer.
     expect(
-      find.text('2-Storey House Mandaue'),
+      find.textContaining('2-Storey House Mandaue'),
       findsOneWidget,
       reason:
           'one contractor can owe on several jobs, and the payer alone does not '

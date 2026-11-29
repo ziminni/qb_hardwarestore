@@ -110,6 +110,8 @@ void main() {
         // null is sent EXPLICITLY: an omitted key would leave the stored
         // shift cap in place, which is not what "no limit" means.
         'shift_discount_cap_percent': null,
+        // Held-cart reservations: the default (120 min) is sent like any setting.
+        'held_cart_expiry_minutes': 120,
         // The fee list rides the same PATCH body (tender-fee work); an empty
         // list still has to be named so the server clears the table.
         'tender_fees': <Object?>[],

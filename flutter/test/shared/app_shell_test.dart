@@ -9,11 +9,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The shell follows the window: full sidebar, icon rail, then a drawer.
 /// Every role shell wraps the same AppShell, so the POS shell stands in for
 /// all of them here.
 void main() {
+  // The shell starts as a collapsed icon rail by default
+  // (`SidebarCollapsePreference.cached => _cached ?? true`); this file reads
+  // the expanded sidebar's labels, so the stored choice is set to it.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({'sidebar_collapsed': false}),
+  );
   Future<List<int>> pumpShell(
     WidgetTester tester,
     Size size, {
@@ -163,9 +170,16 @@ void main() {
     final actionRect = tester.getRect(
       find.byKey(const ValueKey('header-test-action')),
     );
-    // Right edge of the action must sit at 1440 - AppSpacing.xl (24) = 1416,
-    // not stranded in the middle of the header with dead space to its right.
-    expect(actionRect.right, closeTo(1416, 2));
+    // The till shell appends its Lock screen button after the page's actions.
+    // That last control must sit at 1440 - AppSpacing.xl (24) = 1416, not
+    // stranded in the middle of the header with dead space to its right, and
+    // the page's own action sits directly before it.
+    final lockRect = tester.getRect(
+      find.byKey(const ValueKey('pos-header-lock-button')),
+    );
+    expect(lockRect.right, closeTo(1416, 2));
+    expect(actionRect.right, lessThanOrEqualTo(lockRect.left));
+    expect(lockRect.left - actionRect.right, lessThan(16));
 
     // Date pill sits directly to the left of the action on wide screens.
     final dateIcon = find.byIcon(Icons.calendar_today_outlined);

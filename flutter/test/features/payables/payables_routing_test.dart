@@ -84,7 +84,8 @@ void main() {
   group('every payables entry is APPENDED', () {
     test('the inventory sidebar has no Payables entry (stock-focused)', () {
       final order = _areaOrder(AppAreas.inventory);
-      expect(order, hasLength(16));
+      // 14 since the 2026-11-25 role cleanup took Deliveries and Price list out.
+      expect(order, hasLength(14));
       expect(order, isNot(contains('inventoryPayables')));
     });
 
@@ -119,7 +120,7 @@ void main() {
 
     test('the inventory menu no longer lists Payables', () {
       final labels = AppDestinations.labelsFor(AppAreas.inventory);
-      expect(labels, hasLength(16));
+      expect(labels, hasLength(14));
       expect(labels, isNot(contains('Payables')));
     });
 
