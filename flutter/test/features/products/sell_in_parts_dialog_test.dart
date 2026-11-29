@@ -63,7 +63,7 @@ void main() {
     tester,
   ) async {
     final submitted = await open(tester, variantUnderTest: cement);
-    await tester.tap(find.text('Sell in parts'));
+    await tester.tap(find.text('Half or quarter'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('part-4')));
     await tester.pumpAndSettle();
@@ -104,15 +104,13 @@ void main() {
       ],
     );
     await open(tester, variantUnderTest: withQuarter);
-    await tester.tap(find.text('Sell in parts'));
+    await tester.tap(find.text('Half or quarter'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('part-4')), findsNothing);
     expect(find.byKey(const ValueKey('part-2')), findsOneWidget);
   });
 
-  testWidgets('an item measured in kilos is not offered parts', (
-    tester,
-  ) async {
+  testWidgets('an item measured in kilos is not offered parts', (tester) async {
     final loose = variant(
       id: 2,
       productId: 1,
@@ -121,12 +119,9 @@ void main() {
       baseUomIsWhole: false,
     );
     await open(tester, variantUnderTest: loose);
-    await tester.tap(find.text('Sell in parts'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('parts-measured-note')), findsOneWidget);
-    final save = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('add-unit-save')),
-    );
-    expect(save.onPressed, isNull);
+    // Since 2026-11-29 a measured base shows only the pack choice, as Add
+    // product's step 4 does: the tab is not there at all.
+    expect(find.text('Half or quarter'), findsNothing);
+    expect(find.byKey(const ValueKey('add-unit-kind')), findsNothing);
   });
 }

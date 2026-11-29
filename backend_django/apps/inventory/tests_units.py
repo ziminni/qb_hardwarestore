@@ -252,6 +252,32 @@ class UnitFlagAPITests(UnitFlagAPITestBase):
         self.assertEqual(created.data['uom_is_whole'], True)
         self.assertEqual(created.data['in_use'], False)
 
+    def test_a_new_counted_unit_is_whole(self):
+        # "+ New" on Add product's pack and piece pickers: a SACK or a CAN is counted
+        # in ones, so the server says so without the client choosing the flag.
+        for code in ('SACK', 'can'):
+            created = self.client.post(
+                UOMS_URL, {'code': code, 'name': code.title()}, format='json')
+            self.assertEqual(created.status_code, 201, created.data)
+            self.assertIs(created.data['is_whole'], True, code)
+
+    def test_a_new_measuring_unit_is_not_whole(self):
+        for code in ('LB', 'ft', 'GAL'):
+            created = self.client.post(
+                UOMS_URL, {'code': code, 'name': code}, format='json')
+            self.assertEqual(created.status_code, 201, created.data)
+            self.assertIs(created.data['is_whole'], False, code)
+
+    def test_the_client_still_cannot_choose_the_flag(self):
+        created = self.client.post(
+            UOMS_URL, {'code': 'LB', 'name': 'Pound', 'is_whole': True}, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIs(created.data['is_whole'], False)
+        changed = self.client.patch(
+            f"{UOMS_URL}{created.data['id']}/", {'is_whole': True}, format='json')
+        self.assertIn(changed.status_code, (200, 403, 405))
+        self.assertFalse(UnitOfMeasure.objects.get(pk=created.data['id']).is_whole)
+
 
 class UnitInUseTests(UnitFlagAPITestBase):
     """`in_use` is true for each of the five tables that PROTECT a selling unit."""

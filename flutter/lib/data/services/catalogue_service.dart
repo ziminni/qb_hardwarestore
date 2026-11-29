@@ -93,7 +93,8 @@ class CatalogueService {
   /// Creates a brand and returns its server id.
   Future<int> createBrand(String name) async {
     final response = await _write(
-      () => _client.post<Map<String, dynamic>>(brandsPath, data: {'name': name}),
+      () =>
+          _client.post<Map<String, dynamic>>(brandsPath, data: {'name': name}),
     );
     return _idOf(response.data);
   }
@@ -109,14 +110,23 @@ class CatalogueService {
   }
 
   /// Creates a unit of measure (`code`, `name`) and returns its server id.
-  Future<int> createUnit({required String code, required String name}) async {
+  Future<int> createUnit({required String code, required String name}) async =>
+      (await createUnitRow(code: code, name: name)).id;
+
+  /// Creates a unit of measure and returns the row the server SAVED, with the
+  /// `is_whole` flag the server chose from the code (counted unless it measures).
+  Future<UnitOfMeasure> createUnitRow({
+    required String code,
+    required String name,
+  }) async {
     final response = await _write(
       () => _client.post<Map<String, dynamic>>(
         unitsPath,
         data: {'code': code, 'name': name},
       ),
     );
-    return _idOf(response.data);
+    _idOf(response.data);
+    return UnitOfMeasure.fromJson(response.data!);
   }
 
   /// Updates an existing unit of measure's code and/or name.

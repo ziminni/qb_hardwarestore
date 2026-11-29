@@ -30,6 +30,11 @@ class CatalogueRepository {
   Future<int> createUnit({required String code, required String name}) =>
       _service.createUnit(code: code, name: name);
 
+  Future<UnitOfMeasure> createUnitRow({
+    required String code,
+    required String name,
+  }) => _service.createUnitRow(code: code, name: name);
+
   Future<void> patchUnit(int id, {String? code, String? name}) =>
       _service.patchUnit(id, code: code, name: name);
 }

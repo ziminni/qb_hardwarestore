@@ -6,6 +6,7 @@ import 'package:client/data/models/catalogue_option.dart';
 import 'package:client/data/models/product.dart';
 import 'package:client/data/models/product_writes.dart';
 import 'package:client/data/models/variant_uom.dart';
+import 'package:client/features/products/widgets/tracking_kind.dart';
 import 'package:client/shared/widgets/app_dialog.dart';
 import 'package:client/shared/widgets/error_banner.dart';
 import 'package:flutter/material.dart';
@@ -151,6 +152,19 @@ class SellingUnitDraft {
   }
 }
 
+/// [units] without the "Sell in parts" units (HALF, QTR), which only ever mean
+/// ½ or ¼ of one base unit and so are never picked as a unit of their own.
+List<UnitOfMeasure> _pickable(List<UnitOfMeasure> units) => [
+  for (final unit in units)
+    if (!unit.isPartOfOne) unit,
+];
+
+/// The counted units a pack or a piece can be (BOX, CASE, CAN, PC).
+List<UnitOfMeasure> _packOrPiece(List<UnitOfMeasure> units) => [
+  for (final unit in _pickable(units))
+    if (unit.isWhole) unit,
+];
+
 /// How many decimals a typed number has: `40` is 0, `40.25` is 2.
 int sellingUnitDecimalPlaces(String text) {
   final dot = text.indexOf('.');
@@ -220,6 +234,7 @@ class SellingUnitFields extends StatefulWidget {
     this.validatePrice,
     this.onRemove,
     this.autofocus = false,
+    this.allowPieces = true,
   });
 
   final SellingUnitDraft draft;
@@ -227,6 +242,10 @@ class SellingUnitFields extends StatefulWidget {
   final String keyPrefix;
   final String baseCode;
   final List<UnitOfMeasure> units;
+
+  /// False on a measured base (KG, M, L): there are no "pieces inside one KG",
+  /// only a pack of it, so the pack / pieces choice is not shown.
+  final bool allowPieces;
 
   /// Optional base-unit cash selling price shown in the reference banner and
   /// live comparison preview (e.g. "Base unit: BOX · ₱500.00 / BOX").
@@ -250,7 +269,9 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
   );
 
   final _unitsPerBaseController = TextEditingController();
-  late List<UnitOfMeasure> _units = List<UnitOfMeasure>.of(widget.units);
+  // Packs and pieces are counted units. HALF/QTR mean part of one base unit,
+  // and a kilo or metre of it is "By the kilo or metre": neither is listed.
+  late List<UnitOfMeasure> _units = _packOrPiece(widget.units);
   _ConversionMode _mode = _ConversionMode.direct;
   String? _subUnitHintError;
 
@@ -264,7 +285,7 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
   void didUpdateWidget(covariant SellingUnitFields oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.units != widget.units) {
-      _units = List<UnitOfMeasure>.of(widget.units);
+      _units = _packOrPiece(widget.units);
     }
   }
 
@@ -274,12 +295,22 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
     final created = await showCreateCustomUnitDialog(context, creator);
     if (!mounted || created == null) return;
     setState(() {
+      // A pack or a piece is counted in ones; a measuring code (LB, FT...) is
+      // "By the kilo or metre", so say so rather than offer it here.
+      if (!created.isWhole) {
+        _measuredNewCode = created.code;
+        return;
+      }
+      _measuredNewCode = null;
       if (!_units.any((u) => u.id == created.id)) {
         _units.add(created);
       }
       draft.uomId = created.id;
     });
   }
+
+  /// The last "+ New" code that measures an amount, explained under the picker.
+  String? _measuredNewCode;
 
   String get _selectedCode {
     for (final unit in units) {
@@ -402,14 +433,26 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
             children: [
               Expanded(
                 child: KeyedSubtree(
-                  key: ValueKey('$keyPrefix-unit-list-${units.length}-${draft.uomId}'),
+                  key: ValueKey(
+                    '$keyPrefix-unit-list-${units.length}-${draft.uomId}',
+                  ),
                   child: DropdownButtonFormField<int>(
                     key: ValueKey('$keyPrefix-unit-$index'),
                     isExpanded: true,
                     initialValue: draft.uomId,
-                    decoration: const InputDecoration(
-                      labelText: 'Unit (Box, Bag, Roll…)',
-                      helperText: 'e.g. BOX, BAG, ROLL, PACK, PC',
+                    decoration: InputDecoration(
+                      labelText: 'Unit (Box, Case, Can, Piece…)',
+                      helperText: 'e.g. BOX, CASE, BUNDLE, CAN, PC',
+                      errorMaxLines: 3,
+                      errorText: _measuredNewCode == null
+                          ? null
+                          : widget.allowPieces
+                          ? '$_measuredNewCode measures an amount, so it '
+                                'cannot be a pack or a piece. Use "By the kilo '
+                                'or metre" for it.'
+                          : '$_measuredNewCode measures an amount, so it '
+                                'cannot be a pack. $baseCode already sells in '
+                                'any amount.',
                     ),
                     items: units
                         .map(
@@ -423,7 +466,10 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
                         )
                         .toList(),
                     validator: widget.validateUnit,
-                    onChanged: (value) => setState(() => draft.uomId = value),
+                    onChanged: (value) => setState(() {
+                      _measuredNewCode = null;
+                      draft.uomId = value;
+                    }),
                   ),
                 ),
               ),
@@ -449,22 +495,24 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          SegmentedButton<_ConversionMode>(
-            key: ValueKey('$keyPrefix-mode-$index'),
-            segments: [
-              ButtonSegment(
-                value: _ConversionMode.direct,
-                label: Text('1 $selectedCode = ? $baseCode'),
-              ),
-              ButtonSegment(
-                value: _ConversionMode.subUnit,
-                label: Text('1 $baseCode = ? $selectedCode'),
-              ),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (values) => _switchMode(values.first),
-          ),
-          const SizedBox(height: AppSpacing.md),
+          if (widget.allowPieces) ...[
+            SegmentedButton<_ConversionMode>(
+              key: ValueKey('$keyPrefix-mode-$index'),
+              segments: [
+                ButtonSegment(
+                  value: _ConversionMode.direct,
+                  label: Text('A bigger pack of $baseCode'),
+                ),
+                ButtonSegment(
+                  value: _ConversionMode.subUnit,
+                  label: Text('Pieces inside one $baseCode'),
+                ),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (values) => _switchMode(values.first),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -480,7 +528,7 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
                         inputFormatters: [_decimalFormatter],
                         onChanged: _onUnitsPerBaseChanged,
                         decoration: InputDecoration(
-                          labelText: 'How many $selectedCode in 1 $baseCode?',
+                          labelText: 'How many $selectedCode in one $baseCode?',
                           hintText: 'e.g. 12, 24, 100',
                           suffixText: '$selectedCode / $baseCode',
                           helperText: _subUnitHintError,
@@ -489,7 +537,7 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
                           final text = (raw ?? '').trim();
                           final count = double.tryParse(text);
                           if (count == null || count <= 1) {
-                            return 'Enter how many $selectedCode fit in 1 $baseCode (> 1).';
+                            return 'Enter how many $selectedCode are in one $baseCode (more than 1).';
                           }
                           if (sellingUnitDecimalPlaces(text) > 2) {
                             return 'Use at most 2 decimals.';
@@ -506,7 +554,7 @@ class _SellingUnitFieldsState extends State<SellingUnitFields> {
                         ),
                         inputFormatters: [_decimalFormatter],
                         decoration: InputDecoration(
-                          labelText: 'Contains how many $baseCode?',
+                          labelText: 'How many $baseCode in one $selectedCode?',
                           hintText: 'e.g. 24, 40, or 2.5',
                           suffixText: baseCode,
                         ),
@@ -783,11 +831,21 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
     final creator = widget.onCreateUnit;
     if (creator == null) return (unit: null, error: 'Cannot create unit.');
     final res = await creator(code: code, name: name);
-    if (mounted && res.unit != null && !_units.any((u) => u.id == res.unit!.id)) {
+    if (mounted &&
+        res.unit != null &&
+        !_units.any((u) => u.id == res.unit!.id)) {
       setState(() => _units.add(res.unit!));
     }
     return res;
   }
+
+  TrackingKind get _baseKind => TrackingKind.of(
+    UnitOfMeasure(
+      id: widget.variant.baseUomId,
+      code: widget.variant.baseUomCode,
+      name: widget.variant.baseUomCode,
+    ),
+  );
 
   double? get _basePrice {
     for (final unit in widget.variant.sellingUoms) {
@@ -820,13 +878,29 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
 
   /// Units that can be any amount (KG, M, L), other than the base unit and
   /// units this variant already sells.
-  List<UnitOfMeasure> get _measureUnits => [
-    for (final unit in _units)
-      if (!unit.isWhole &&
-          unit.id != widget.variant.baseUomId &&
-          !widget.variant.sellingUoms.any((u) => u.uomId == unit.id))
-        unit,
-  ];
+  ///
+  /// KG, M and L come first (then the server's order), as in Add product's
+  /// step 4: a bag is sold by the kilo, not by the centimetre.
+  List<UnitOfMeasure> get _measureUnits {
+    const everyday = ['KG', 'M', 'L'];
+    int rank(UnitOfMeasure unit) {
+      final at = everyday.indexOf(unit.code.toUpperCase());
+      return at < 0 ? everyday.length : at;
+    }
+
+    final listed = [
+      for (final unit in _units)
+        if (!unit.isWhole &&
+            unit.id != widget.variant.baseUomId &&
+            !widget.variant.sellingUoms.any((u) => u.uomId == unit.id))
+          unit,
+    ];
+    return [
+      for (var r = 0; r <= everyday.length; r++)
+        for (final unit in listed)
+          if (rank(unit) == r) unit,
+    ];
+  }
 
   bool get _measureBlocked =>
       !widget.variant.baseUomIsWhole ||
@@ -951,39 +1025,49 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
               ErrorBanner(message: _error!),
               const SizedBox(height: AppSpacing.lg),
             ],
-            SegmentedButton<_AddUnitKind>(
-              key: const ValueKey('add-unit-kind'),
-              segments: const [
-                ButtonSegment(
-                  value: _AddUnitKind.pack,
-                  icon: Icon(Icons.inventory_2_outlined),
-                  label: Text('Pack or other unit'),
-                ),
-                ButtonSegment(
-                  value: _AddUnitKind.parts,
-                  icon: Icon(Icons.pie_chart_outline),
-                  label: Text('Sell in parts'),
-                ),
-                ButtonSegment(
-                  value: _AddUnitKind.measure,
-                  icon: Icon(Icons.straighten),
-                  label: Text('By weight or length'),
-                ),
-              ],
-              selected: {_kind},
-              onSelectionChanged: (values) => setState(() {
-                _kind = values.first;
-                _error = null;
-                _parts ??= _availableParts.firstOrNull;
-                _measureUomId ??= _measureUnits.firstOrNull?.id;
-              }),
-            ),
-            const SizedBox(height: AppSpacing.sm),
+            if (widget.variant.baseUomIsWhole) ...[
+              SegmentedButton<_AddUnitKind>(
+                key: const ValueKey('add-unit-kind'),
+                segments: const [
+                  ButtonSegment(
+                    value: _AddUnitKind.pack,
+                    icon: Icon(Icons.inventory_2_outlined),
+                    label: Text('Bigger pack or pieces'),
+                  ),
+                  ButtonSegment(
+                    value: _AddUnitKind.parts,
+                    icon: Icon(Icons.pie_chart_outline),
+                    label: Text('Half or quarter'),
+                  ),
+                  ButtonSegment(
+                    value: _AddUnitKind.measure,
+                    icon: Icon(Icons.straighten),
+                    label: Text('By the kilo or metre'),
+                  ),
+                ],
+                selected: {_kind},
+                onSelectionChanged: (values) => setState(() {
+                  _kind = values.first;
+                  _error = null;
+                  _parts ??= _availableParts.firstOrNull;
+                  _measureUomId ??= _measureUnits.firstOrNull?.id;
+                }),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             Text(
-              _kind == _AddUnitKind.pack
-                  ? 'Same stock, another unit: a bigger pack (Box of 24) or a '
-                        'smaller unit inside one. A different size or kind '
-                        '(50 kg instead of 40 kg) is a new variant instead.'
+              !widget.variant.baseUomIsWhole
+                  ? 'Sell ${widget.variant.baseUomCode} in a pack too, sold '
+                        'as one: e.g. ${_baseKind.packExample(widget.variant.baseUomCode)}. '
+                        '${widget.variant.baseUomCode} already sells in any '
+                        'amount, and stock stays counted in '
+                        '${widget.variant.baseUomCode}.'
+                  : _kind == _AddUnitKind.pack
+                  ? 'Same stock, another unit: a bigger pack of '
+                        '${widget.variant.baseUomCode} sold as one, or the '
+                        'pieces inside one ${widget.variant.baseUomCode} sold one '
+                        'by one. A different size or kind (50 kg instead of '
+                        '40 kg) is a new variant instead.'
                   : _kind == _AddUnitKind.measure
                   ? 'Sell any amount from an opened '
                         '${widget.variant.baseUomCode}: 3 kg of cement, 2.5 m '
@@ -1021,29 +1105,30 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
                 onSelect: (parts) => setState(() => _parts = parts),
               )
             else
-            SellingUnitFields(
-              draft: _draft,
-              index: 0,
-              keyPrefix: 'add',
-              baseCode: widget.variant.baseUomCode,
-              basePrice: _basePrice,
-              units: _units,
-              onCreateUnit: widget.onCreateUnit == null
-                  ? null
-                  : _handleCreateUnit,
-              validateUnit: (value) => sellingUnitUnitError(
-                value,
-                baseUomId: widget.variant.baseUomId,
-                usedUomIds: [
-                  for (final unit in widget.variant.sellingUoms) unit.uomId,
-                ],
-              ),
-              validateFactor: (raw) => sellingUnitFactorError(
-                raw,
+              SellingUnitFields(
+                draft: _draft,
+                index: 0,
+                keyPrefix: 'add',
                 baseCode: widget.variant.baseUomCode,
+                basePrice: _basePrice,
+                units: _units,
+                allowPieces: widget.variant.baseUomIsWhole,
+                onCreateUnit: widget.onCreateUnit == null
+                    ? null
+                    : _handleCreateUnit,
+                validateUnit: (value) => sellingUnitUnitError(
+                  value,
+                  baseUomId: widget.variant.baseUomId,
+                  usedUomIds: [
+                    for (final unit in widget.variant.sellingUoms) unit.uomId,
+                  ],
+                ),
+                validateFactor: (raw) => sellingUnitFactorError(
+                  raw,
+                  baseCode: widget.variant.baseUomCode,
+                ),
+                validatePrice: sellingUnitPriceError,
               ),
-              validatePrice: sellingUnitPriceError,
-            ),
           ],
         ),
       ),
@@ -1054,7 +1139,8 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
         ),
         FilledButton(
           key: const ValueKey('add-unit-save'),
-          onPressed: _saving ||
+          onPressed:
+              _saving ||
                   (_kind == _AddUnitKind.parts &&
                       (!widget.variant.baseUomIsWhole ||
                           _availableParts.isEmpty)) ||
@@ -1411,7 +1497,7 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
   final _creditValueController = TextEditingController();
   final _initialController = TextEditingController(text: '0');
   final _reorderController = TextEditingController(text: '10');
-  late final List<UnitOfMeasure> _units = List<UnitOfMeasure>.of(widget.units);
+  late final List<UnitOfMeasure> _units = _pickable(widget.units);
   late int? _baseUomId = _units.firstOrNull?.id;
   String _creditKind = 'NONE';
   String? _error;
@@ -1548,14 +1634,17 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
               children: [
                 Expanded(
                   child: KeyedSubtree(
-                    key: ValueKey('new-variant-uom-${_units.length}-$_baseUomId'),
+                    key: ValueKey(
+                      'new-variant-uom-${_units.length}-$_baseUomId',
+                    ),
                     child: DropdownButtonFormField<int>(
                       key: const ValueKey('new-variant-unit-picker'),
                       isExpanded: true,
                       initialValue: _baseUomId,
                       decoration: const InputDecoration(
                         labelText: 'Selling unit',
-                        helperText: 'Standalone unit for this variant (no conversion needed).',
+                        helperText:
+                            'Standalone unit for this variant (no conversion needed).',
                       ),
                       items: [
                         for (final option in _units)
@@ -1645,10 +1734,12 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
                         value: 'AMOUNT',
                         child: Text('Peso amount'),
                       ),
-                      DropdownMenuItem(value: 'PERCENT', child: Text('Percent')),
+                      DropdownMenuItem(
+                        value: 'PERCENT',
+                        child: Text('Percent'),
+                      ),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _creditKind = v ?? 'NONE'),
+                    onChanged: (v) => setState(() => _creditKind = v ?? 'NONE'),
                   ),
                 ),
                 if (_creditKind != 'NONE') ...[
@@ -1740,7 +1831,9 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
             TextFormField(
               key: const ValueKey('new-variant-barcode'),
               controller: _barcodeController,
-              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+              ],
               decoration: const InputDecoration(
                 labelText: 'Factory barcode (leave blank to auto-generate)',
                 hintText: 'Scan or type the barcode for this variant',

@@ -1,10 +1,12 @@
-// Owner 2026-11-18: the teammate's "How is this product tracked?" chips and the
-// "Allow fractional quantity?" switch, on our real units.
+// Owner 2026-11-18: the teammate's "How is this product tracked?" chips, on our
+// real units.
 //
 // Pinned here: a chip picks the first unit of its kind; picking a unit in the
-// dropdown lights the matching chip; the switch flips to a unit of the same kind
-// with the other whole/fraction rule, and is locked (saying why) when the shop
-// has no such unit; editing shows both locked.
+// dropdown lights the matching chip; and the unit's whole/fraction rule is
+// STATED, not switched. The old "Allow fractional quantity?" switch could only
+// flip to a same-kind unit with the other rule, and the standard units have no
+// such pair (every counted unit is whole, every weight/length/volume unit is
+// not), so it sat locked. Fractions of a whole item are set in step 4, Other ways to sell it.
 
 import 'package:client/core/theme/app_theme.dart';
 import 'package:client/data/models/catalogue_option.dart';
@@ -51,9 +53,8 @@ bool _selected(WidgetTester tester, TrackingKind kind) => tester
     .widget<ChoiceChip>(find.byKey(ValueKey('tracking-${kind.name}')))
     .selected;
 
-SwitchListTile _switch(WidgetTester tester) => tester.widget<SwitchListTile>(
-  find.byKey(const ValueKey('fraction-switch')),
-);
+String _rule(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey('fraction-rule'))).data!;
 
 void main() {
   test('units are sorted into kinds by their code', () {
@@ -86,40 +87,21 @@ void main() {
     expect(find.text('Metre (M)'), findsNothing);
   });
 
-  testWidgets('the switch shows the unit rule and is locked without a twin', (
+  testWidgets('the unit rule is stated, not offered as a switch', (
     tester,
   ) async {
     await _open(tester);
-    // PC is whole and the shop has no fractional counted unit: locked, off.
-    expect(_switch(tester).value, isFalse);
-    expect(_switch(tester).onChanged, isNull);
-    expect(
-      find.textContaining('PC is always sold in whole numbers'),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('fraction-switch')), findsNothing);
+    expect(find.text('Allow fractional quantity?'), findsNothing);
+    // PC is whole: said so, with the way to sell part of one.
+    expect(_rule(tester), contains('PC is counted in whole numbers'));
+    expect(_rule(tester), contains('Other ways to sell it'));
 
     await tester.tap(find.byKey(const ValueKey('tracking-weight')));
     await tester.pumpAndSettle();
-    // KG allows parts, and no whole weight unit exists: on, locked.
-    expect(_switch(tester).value, isTrue);
-    expect(_switch(tester).onChanged, isNull);
-  });
-
-  testWidgets('the switch flips to a twin unit of the same kind', (
-    tester,
-  ) async {
-    await _open(
-      tester,
-      units: const [
-        UnitOfMeasure(id: 1, code: 'PC', name: 'Piece', isWhole: true),
-        UnitOfMeasure(id: 7, code: 'LOT', name: 'Loose lot'),
-      ],
-    );
-    expect(_switch(tester).value, isFalse);
-    await tester.tap(find.byKey(const ValueKey('fraction-switch')));
-    await tester.pumpAndSettle();
-    expect(_switch(tester).value, isTrue);
-    expect(find.text('Selling price per LOT'), findsOneWidget);
+    // KG allows parts.
+    expect(_rule(tester), contains('KG already sells in any amount'));
+    expect(_rule(tester), isNot(contains('Other ways to sell it')));
   });
 
   testWidgets('a kind the shop has no unit for cannot be chosen', (
