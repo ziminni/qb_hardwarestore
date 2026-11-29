@@ -158,6 +158,23 @@ class UnitOfMeasureSerializer(serializers.ModelSerializer):
         # decision 16 keeps that a server fact (rare extras and corrections via admin).
         read_only_fields = ["id", "is_whole", "created_at", "updated_at"]
 
+    # Codes that measure an amount (weight, length, volume); the same sets as the
+    # client's TrackingKind. Any other code a shop adds (SACK, CASE, CAN...) is a
+    # thing counted in ones.
+    MEASURING_CODES = frozenset({
+        "KG", "G", "MG", "LB", "TON", "T",
+        "M", "CM", "MM", "KM", "FT", "IN", "YD", "LM",
+        "L", "ML", "CU.M", "CUM", "M3", "GAL", "CU.FT",
+    })
+
+    def create(self, validated_data):
+        # Decision 16 still holds: the server, not the client, decides the flag. A
+        # new unit is whole unless its code is a measuring one, so a SACK made from
+        # Add product's "+ New" can be a pack and a KG made there stays fractional.
+        code = (validated_data.get("code") or "").strip().upper()
+        validated_data["is_whole"] = code not in self.MEASURING_CODES
+        return super().create(validated_data)
+
 
 class StorageLocationSerializer(serializers.ModelSerializer):
     """Where a product is kept (Phase 5 B4, decision 18 "Bodega lite").
@@ -510,6 +527,23 @@ class VariantUOMSerializer(serializers.ModelSerializer):
             )
         if price is not None and price < 0:
             raise InvalidSellingUnit("default_selling_price must not be negative.")
+        if (
+            self.instance is not None
+            and self.instance.measure_per_base is not None
+            and "conversion_factor" in attrs
+            and _field_value(attrs["conversion_factor"])
+            != _field_value(self.instance.conversion_factor)
+        ):
+            # Sell by measure: the unit's size IS its measure (40 KG per BAG), and every
+            # sale converts through that measure (`to_base_qty`). A factor written on its
+            # own would disagree with it, so the factor only ever follows the measure.
+            unit = self.instance
+            measure = f"{unit.measure_per_base.normalize():f}"
+            raise InvalidSellingUnit(
+                f"{unit} is sold by measure ({measure} {unit.uom.code} per "
+                f"{unit.variant.base_uom.code}): its units per base follow that "
+                "measure and cannot be typed. Leave the number as exported."
+            )
 
         # Owner ruling (utang markup): the same refusal shape for the markup, because it is
         # the same kind of number - money the till charges. A markup is never negative

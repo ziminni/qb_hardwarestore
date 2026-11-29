@@ -73,7 +73,7 @@ void main() {
     tester,
   ) async {
     final submitted = await open(tester, variantUnderTest: cement);
-    await tester.tap(find.text('By weight or length'));
+    await tester.tap(find.text('By the kilo or metre'));
     await tester.pumpAndSettle();
 
     // Only units that can be any amount are offered.
@@ -108,7 +108,7 @@ void main() {
 
   testWidgets('a per-bag amount of 1 or less is refused', (tester) async {
     final submitted = await open(tester, variantUnderTest: cement);
-    await tester.tap(find.text('By weight or length'));
+    await tester.tap(find.text('By the kilo or metre'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('measure-unit-5')));
     await tester.enterText(find.byKey(const ValueKey('measure-per-base')), '1');
@@ -130,16 +130,10 @@ void main() {
       baseUomIsWhole: false,
     );
     await open(tester, variantUnderTest: loose);
-    await tester.tap(find.text('By weight or length'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('measure-fractional-note')),
-      findsOneWidget,
-    );
-    final save = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('add-unit-save')),
-    );
-    expect(save.onPressed, isNull);
+    // Since 2026-11-29 a measured base shows only the pack choice, as Add
+    // product's step 4 does: the tab is not there at all.
+    expect(find.text('By the kilo or metre'), findsNothing);
+    expect(find.byKey(const ValueKey('add-unit-kind')), findsNothing);
   });
 }
 
