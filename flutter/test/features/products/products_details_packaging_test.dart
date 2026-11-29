@@ -179,7 +179,7 @@ void main() {
   ) async {
     await openDetails(tester, 'pos');
 
-    expect(find.text('Add variant'), findsNothing);
+    expect(find.text('Add size / type'), findsNothing);
     expect(find.text('Add selling unit'), findsNothing);
     expect(find.text('Remove'), findsNothing);
     expect(find.text('Edit code'), findsNothing);
@@ -351,7 +351,7 @@ void main() {
       expect(created.sellingPrice, 150);
       expect(created.openingQty, 10);
       expect(repository.loadCount, loadsBefore + 1);
-      expect(find.text('Variants (2)'), findsOneWidget);
+      expect(find.text('Sizes / types (2)'), findsOneWidget);
       expect(find.text('Per Tray'), findsOneWidget);
     },
   );

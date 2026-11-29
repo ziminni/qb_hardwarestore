@@ -120,7 +120,7 @@ class _ProductsDetailsDialogState extends State<ProductsDetailsDialog> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Variants (${product.variants.length})',
+                        'Sizes / types (${product.variants.length})',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),
@@ -129,13 +129,13 @@ class _ProductsDetailsDialogState extends State<ProductsDetailsDialog> {
                         key: ValueKey('add-variant-${product.id}'),
                         onPressed: () => _addVariant(context, product),
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add variant'),
+                        label: const Text('Add size / type'),
                       ),
                   ],
                 ),
                 const Divider(),
                 if (product.variants.isEmpty)
-                  const Text('No variants added yet.')
+                  const Text('No sizes or types added yet.')
                 else
                   for (final snapshotVariant in product.variants)
                     // The dialog reloads after a write, so read the CURRENT row

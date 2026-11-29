@@ -139,14 +139,14 @@ class _InventoryStockPageState extends State<InventoryStockPage> {
 
     return InventorySkeletonLayout(
       title: 'Stock',
-      subtitle: 'Current quantity for every product variant.',
+      subtitle: 'Current quantity for every item.',
       selectedNavigationIndex: 3,
       onNavigationSelected: (index) => navigateInventory(context, index),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FilterBar(
-            searchHint: 'Search product, variant, or SKU',
+            searchHint: 'Search product, size or type, or SKU',
             options: _statusChips.keys.toList(),
             selected: _statusChip,
             onSearchChanged: (value) => setState(() => _query = value),

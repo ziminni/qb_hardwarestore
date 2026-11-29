@@ -320,7 +320,7 @@ void main() {
         tester.getTopLeft(find.text('Pricing & Initial Stock')).dy,
         lessThan(tester.getTopLeft(find.text('Other ways to sell it')).dy),
       );
-      expect(find.text('First variant'), findsOneWidget);
+      expect(find.text('First size / type'), findsOneWidget);
       expect(find.byKey(const ValueKey('stock-preview')), findsOneWidget);
     });
 
@@ -539,7 +539,7 @@ void main() {
           find.byKey(const ValueKey('edit-variants-section')),
           findsOneWidget,
         );
-        expect(find.textContaining('Variants (1)'), findsOneWidget);
+        expect(find.textContaining('Sizes / types (1)'), findsOneWidget);
         expect(find.textContaining('Pack / bulk units (2)'), findsOneWidget);
         expect(find.textContaining('Base unit: KG'), findsOneWidget);
       },

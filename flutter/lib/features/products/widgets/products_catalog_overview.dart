@@ -67,7 +67,7 @@ class ProductsCatalogOverview extends StatelessWidget {
       _tappable(
         onTap: onShowLowStock,
         child: MetricTile(
-          label: 'PRODUCT VARIANTS',
+          label: 'SIZES / TYPES',
           value: formatCount(totalVariants),
           caption:
               '${formatCount(lowStockVariants)} low stock, '

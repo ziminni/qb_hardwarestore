@@ -82,7 +82,7 @@ class _InventoryCategoryDialogState extends State<InventoryCategoryDialog> {
                       title: Text(product.baseName),
                       subtitle: Text(
                         '${product.variants.length} '
-                        'variant${product.variants.length == 1 ? '' : 's'}',
+                        '${product.variants.length == 1 ? 'size / type' : 'sizes / types'}',
                       ),
                     ),
               ],

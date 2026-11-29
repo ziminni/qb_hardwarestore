@@ -133,7 +133,7 @@ Future<void> fillNewProduct(WidgetTester tester) async {
     'Portland Cement',
   );
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Variant name'),
+    find.widgetWithText(TextFormField, 'Size / type name'),
     '40 kg',
   );
   await tester.enterText(find.byKey(const ValueKey('base-price')), '270');

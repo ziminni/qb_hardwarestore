@@ -77,7 +77,7 @@ String variantUomName(InventoryViewmodel? inventory, int variantUomId) {
       }
     }
   }
-  return 'Variant unit #$variantUomId';
+  return 'Selling unit #$variantUomId';
 }
 
 /// Opens a document sheet (decision D-02 option A).

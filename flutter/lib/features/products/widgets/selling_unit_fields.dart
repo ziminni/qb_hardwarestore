@@ -732,7 +732,7 @@ class SellingUnitHelper extends StatelessWidget {
                   ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  'Stock will track cleanly in $unitCode when this variant has no sales history yet.',
+                  'Stock will track cleanly in $unitCode when this size / type has no sales history yet.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ] else ...[
@@ -1067,7 +1067,7 @@ class _AddSellingUnitDialogState extends State<AddSellingUnitDialog> {
                         '${widget.variant.baseUomCode} sold as one, or the '
                         'pieces inside one ${widget.variant.baseUomCode} sold one '
                         'by one. A different size or kind (50 kg instead of '
-                        '40 kg) is a new variant instead.'
+                        '40 kg) is a new size / type instead.'
                   : _kind == _AddUnitKind.measure
                   ? 'Sell any amount from an opened '
                         '${widget.variant.baseUomCode}: 3 kg of cement, 2.5 m '
@@ -1459,10 +1459,11 @@ class _PartUnitFields extends StatelessWidget {
   }
 }
 
-/// Directly adds a brand-new standalone variant to an existing product (e.g.
-/// Nails → "Per Piece", "Per Kilo", "2 inch") with its own unit (including
-/// inline custom unit creation), price, utang markup, barcode, initial stock,
-/// and reorder level — zero conversion math or decimal limits.
+/// Adds a new size / type (a variant) to an existing product: a different item
+/// on the shelf with its own stock, e.g. Nails → "2 inch", "3 inch". It has its
+/// own unit (including inline custom unit creation), price, utang markup,
+/// barcode, initial stock and reorder level. Selling the same item by the box,
+/// the half or the kilo is a selling unit (AddSellingUnitDialog), not this.
 class AddVariantDialog extends StatefulWidget {
   const AddVariantDialog({
     super.key,
@@ -1593,7 +1594,7 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
     final unit = _selectedUnit;
     return AppDialog(
       icon: Icons.layers_outlined,
-      title: 'Add variant',
+      title: 'Add size / type',
       subtitle: widget.productName,
       width: 560,
       content: Form(
@@ -1607,16 +1608,25 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
               ErrorBanner(message: _error!),
               const SizedBox(height: AppSpacing.md),
             ],
+            Text(
+              'A different item on the shelf, with its own stock and '
+              'price: 2" vs 3" nails, 40 kg vs 25 kg cement. To sell the '
+              'same item by the box, the half, or the kilo, use Add '
+              'selling unit instead.',
+              key: const ValueKey('new-variant-explainer'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               key: const ValueKey('new-variant-name'),
               controller: _nameController,
               autofocus: true,
               decoration: const InputDecoration(
-                labelText: 'Variant name',
-                hintText: 'e.g. Per Piece, Per Box, 2 inch, 50kg',
+                labelText: 'Size / type name',
+                hintText: 'e.g. 2 inch, 40 kg, Red, Gloss',
               ),
               validator: (v) => v == null || v.trim().isEmpty
-                  ? 'Enter a variant name.'
+                  ? 'Enter a size / type name.'
                   : null,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1644,7 +1654,7 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
                       decoration: const InputDecoration(
                         labelText: 'Selling unit',
                         helperText:
-                            'Standalone unit for this variant (no conversion needed).',
+                            'The unit this size / type is counted and sold in.',
                       ),
                       items: [
                         for (final option in _units)
@@ -1836,7 +1846,7 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
               ],
               decoration: const InputDecoration(
                 labelText: 'Factory barcode (leave blank to auto-generate)',
-                hintText: 'Scan or type the barcode for this variant',
+                hintText: 'Scan or type the barcode for this size / type',
                 prefixIcon: Icon(Icons.barcode_reader),
               ),
             ),
@@ -1851,7 +1861,7 @@ class _AddVariantDialogState extends State<AddVariantDialog> {
         FilledButton(
           key: const ValueKey('new-variant-submit'),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Adding…' : 'Add variant'),
+          child: Text(_saving ? 'Adding…' : 'Add size / type'),
         ),
       ],
     );

@@ -89,7 +89,7 @@ class _InventoryFifoPipelineCardState extends State<InventoryFifoPipelineCard> {
             : productLocation;
         final uom = variant.baseUomCode.isEmpty ? 'unit' : variant.baseUomCode;
         variantMeta[variant.id] = (
-          name: name.isEmpty ? 'Variant #${variant.id}' : name,
+          name: name.isEmpty ? 'Item #${variant.id}' : name,
           sku: variant.sku,
           category: category,
           location: location,
@@ -127,7 +127,7 @@ class _InventoryFifoPipelineCardState extends State<InventoryFifoPipelineCard> {
       options.add(
         _FifoVariantOption(
           variantId: entry.key,
-          displayName: meta?.name ?? 'Variant #${entry.key}',
+          displayName: meta?.name ?? 'Item #${entry.key}',
           sku: meta?.sku ?? '',
           category: meta?.category ?? 'Uncategorized',
           location: meta?.location ?? 'Main Store',
@@ -373,7 +373,7 @@ class _SelectedVariantHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text(
-            'SWITCH SKU / VARIANT',
+            'SWITCH ITEM',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,

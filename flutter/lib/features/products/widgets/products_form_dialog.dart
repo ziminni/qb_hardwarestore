@@ -864,15 +864,19 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
     ),
     const SizedBox(height: AppSpacing.xl),
     Text(
-      _editing ? 'Variant' : 'First variant',
+      _editing ? 'Size / type' : 'First size / type',
       style: Theme.of(context).textTheme.titleSmall,
     ),
     const SizedBox(height: AppSpacing.md),
     TextFormField(
       controller: _variantController,
-      decoration: const InputDecoration(labelText: 'Variant name'),
+      decoration: const InputDecoration(
+        labelText: 'Size / type name',
+        helperText:
+            'e.g. 2 inch, 40 kg, Red. Another size or type is added later as its own item.',
+      ),
       validator: (value) => value == null || value.trim().isEmpty
-          ? 'Enter a variant name.'
+          ? 'Enter a size / type name.'
           : null,
     ),
     const SizedBox(height: AppSpacing.md),
@@ -1048,7 +1052,7 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                 decoration: const InputDecoration(
                   labelText: 'Base measurement / unit',
                   helperText:
-                      'Set once: a variant keeps this unit for its whole history.',
+                      'Set once: this size / type keeps this unit for its whole history.',
                 ),
                 items: [
                   for (final option
@@ -2009,7 +2013,7 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Variants (${_editVariants.length})',
+                      'Sizes / types (${_editVariants.length})',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -2032,7 +2036,7 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                         key: const ValueKey('edit-add-variant'),
                         onPressed: _addVariantInline,
                         icon: const Icon(Icons.layers_outlined, size: 18),
-                        label: const Text('Add variant'),
+                        label: const Text('Add size / type'),
                       ),
                     if (widget.onAddSellingUnit != null)
                       OutlinedButton.icon(

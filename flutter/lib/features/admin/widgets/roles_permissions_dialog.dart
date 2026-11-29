@@ -133,7 +133,7 @@ const List<_PermissionRow> _matrix = [
 
   // Inventory
   _PermissionRow(
-    capability: 'Products, variants, stock & receiving',
+    capability: 'Products, sizes, stock & receiving',
     module: 'Inventory',
     admin: _AccessLevel.view,
     storeManager: _AccessLevel.view,

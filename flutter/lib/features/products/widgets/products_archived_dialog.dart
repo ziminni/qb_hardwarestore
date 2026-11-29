@@ -117,7 +117,7 @@ class _ProductsArchivedDialogState extends State<ProductsArchivedDialog> {
                     subtitle: Text(
                       '${product.categoryName} · ${product.brandName} · '
                       '${product.variants.length} '
-                      'variant${product.variants.length == 1 ? '' : 's'}',
+                      '${product.variants.length == 1 ? 'size / type' : 'sizes / types'}',
                     ),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,

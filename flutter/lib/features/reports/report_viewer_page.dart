@@ -2040,7 +2040,7 @@ _ReportView _stnView(StnReport report) => _ReportView(
 _ReportView _batchAgeView(BatchAgeReport report) => _ReportView(
   kpis: [
     (
-      label: 'Variants on hand',
+      label: 'Items on hand',
       value: formatCount(report.variants),
       caption: 'As of ${_dateLabel(report.asOf)}',
     ),
@@ -2338,7 +2338,7 @@ _ReportView _reorderView(ReorderReport report) => _ReportView(
 _ReportView _deadStockView(DeadStockReport report) => _ReportView(
   kpis: [
     (
-      label: 'Variants with no sales',
+      label: 'Items with no sales',
       value: formatCount(report.variants),
       caption: 'In the last ${formatCount(report.days)} days',
     ),

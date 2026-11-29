@@ -184,7 +184,7 @@ class _InventoryLowStockPageState extends State<InventoryLowStockPage> {
 
     return InventorySkeletonLayout(
       title: 'Low Stock',
-      subtitle: 'Variants the server has alerted as low or out of stock.',
+      subtitle: 'Items the server has alerted as low or out of stock.',
       selectedNavigationIndex: 5,
       onNavigationSelected: (index) => navigateInventory(context, index),
       // FX3 (wave 3a fix pass): the sidebar badge is THIS page's own count, read

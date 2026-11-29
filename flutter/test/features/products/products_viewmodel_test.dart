@@ -192,7 +192,7 @@ void main() {
         ),
       );
 
-      expect(error, 'The variant could not be created: server said no');
+      expect(error, 'The size / type could not be created: server said no');
       expect(products.loadCount, greaterThan(1));
     });
 

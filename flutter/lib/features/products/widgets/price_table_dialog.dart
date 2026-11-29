@@ -408,7 +408,7 @@ class _PriceTableDialogState extends State<PriceTableDialog> {
       icon: Icons.price_change_outlined,
       title: 'Selling Price Table',
       subtitle:
-          'View and modify cash selling prices and Utang markups across all products, variants, and units.',
+          'View and modify cash selling prices and Utang markups across all products, sizes, types, and units.',
       width: 1140,
       scrollable: false,
       content: ConstrainedBox(
@@ -464,7 +464,7 @@ class _PriceTableDialogState extends State<PriceTableDialog> {
                   key: const ValueKey('price-table-search'),
                   controller: _searchController,
                   decoration: InputDecoration(
-                    labelText: 'Search product, variant, unit, or barcode',
+                    labelText: 'Search product, size or type, unit, or barcode',
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: _searchQuery.isEmpty
                         ? null
@@ -655,7 +655,7 @@ class _PriceTableDialogState extends State<PriceTableDialog> {
       ),
       child: const Row(
         children: [
-          Expanded(flex: 3, child: Text('Product / Variant', style: headerStyle)),
+          Expanded(flex: 3, child: Text('Product · Size / type', style: headerStyle)),
           SizedBox(width: AppSpacing.sm),
           Expanded(flex: 2, child: Text('Unit & Barcode', style: headerStyle)),
           SizedBox(width: AppSpacing.sm),

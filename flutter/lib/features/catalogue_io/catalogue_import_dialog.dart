@@ -312,7 +312,7 @@ class _CatalogueImportDialogState extends State<CatalogueImportDialog> {
     final unchanged = preview.unchanged;
     return [
       _count(creates.products, 'new product', 'new products'),
-      _count(creates.variants, 'new variant', 'new variants'),
+      _count(creates.variants, 'new size / type', 'new sizes / types'),
       _count(creates.units, 'new selling unit', 'new selling units'),
       changes == 0 ? 'No changes' : _count(changes, 'change', 'changes'),
       _count(unchanged, 'row unchanged', 'rows unchanged'),

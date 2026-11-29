@@ -1098,7 +1098,7 @@ class _StockSnapshotCard extends StatelessWidget {
             value: formatCount(inventory.products.length),
             icon: Icons.category_outlined,
             tone: StitchTone.primary,
-            subtitle: '${formatCount(inStock)} variants healthy',
+            subtitle: '${formatCount(inStock)} items healthy',
             pillLabel: 'Catalog',
             pillTone: StitchTone.primary,
           ),
