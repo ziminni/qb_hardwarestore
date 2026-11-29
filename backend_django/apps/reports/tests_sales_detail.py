@@ -89,32 +89,72 @@ class SalesDetailReportTests(DiscountVATBase):
         res = self.client.get(ITEM_WISE_URL, **self.admin_auth)
         self.assertEqual(res.status_code, 200, res.content)
         data = res.json()
-        self.assertEqual(data["count"], 2)
-        self.assertEqual(len(data["results"]), 2)
-        rows = {row["variant_uom_id"]: row for row in data["results"]}
-
-        bag = rows[self.vuom.id]
-        self.assertEqual(Decimal(str(bag["qty_sold"])), Decimal(2))
-        self.assertEqual(Decimal(str(bag["qty_base"])), Decimal(2))
-        self.assertEqual(Decimal(str(bag["merchandise_gross"])), Decimal("20.00"))
-        self.assertEqual(Decimal(str(bag["discounts"])), Decimal("2.00"))
-        self.assertEqual(Decimal(str(bag["net_merchandise"])), Decimal("18.00"))
-        self.assertEqual(Decimal(str(bag["cogs"])), Decimal("80.00"))
-        self.assertEqual(Decimal(str(bag["gross_profit"])), Decimal("-62.00"))
-        self.assertEqual(bag["missing_cost_deductions"], 0)
-
-        pair = rows[self.pair.id]
-        self.assertEqual(Decimal(str(pair["qty_sold"])), Decimal(1))
-        self.assertEqual(Decimal(str(pair["qty_base"])), Decimal(2))
-        self.assertEqual(Decimal(str(pair["net_merchandise"])), Decimal("10.00"))
-        self.assertEqual(Decimal(str(pair["cogs"])), Decimal("80.00"))
+        # Both selling units belong to ONE product, so the report shows ONE row in
+        # the product's base unit: 2 bags + 1 pair of 2 = 4, never "2 BAG" and
+        # "1 PC" as if they were two products.
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(len(data["results"]), 1)
+        row = data["results"][0]
+        self.assertEqual(row["variant_id"], self.variant.id)
+        self.assertEqual(row["uom"], self.variant.base_uom.code)
+        self.assertNotIn("variant_uom_id", row)
+        self.assertNotIn("qty_sold", row)
+        self.assertEqual(Decimal(str(row["qty_base"])), Decimal(4))
+        self.assertEqual(Decimal(str(row["merchandise_gross"])), Decimal("30.00"))
+        self.assertEqual(Decimal(str(row["discounts"])), Decimal("2.00"))
+        self.assertEqual(Decimal(str(row["net_merchandise"])), Decimal("28.00"))
+        self.assertEqual(Decimal(str(row["cogs"])), Decimal("160.00"))
+        self.assertEqual(Decimal(str(row["gross_profit"])), Decimal("-132.00"))
+        self.assertEqual(row["missing_cost_deductions"], 0)
 
         totals = data["totals"]
+        self.assertEqual(totals["variant_count"], 1)
         self.assertEqual(Decimal(str(totals["qty_base"])), Decimal(4))
         self.assertEqual(Decimal(str(totals["net_merchandise"])), Decimal("28.00"))
         self.assertEqual(Decimal(str(totals["cogs"])), Decimal("160.00"))
         self.assertEqual(Decimal(str(totals["gross_profit"])), Decimal("-132.00"))
         self.assertEqual(totals["missing_cost_deductions"], 0)
+
+    def test_item_wise_counts_an_opened_bag_as_part_of_the_whole_product(self):
+        # Sell in parts: a half bag is 0.5 of the SAME bag. 1 bag + 1 half bag is
+        # one product line of 1.5 bags, not two lines of 1 and 1.
+        half, _ = UnitOfMeasure.objects.get_or_create(
+            code="HALF", defaults={"name": "Half"}
+        )
+        half_bag = VariantUOM.objects.create(
+            variant=self.variant,
+            uom=half,
+            conversion_factor=Decimal("0.5"),
+            default_selling_price=Decimal(6),
+        )
+        self._sell([{"variant_id": self.vuom.id, "qty": 1}], "10.00")
+        self._sell([{"variant_id": half_bag.id, "qty": 1}], "6.00")
+
+        data = self.client.get(ITEM_WISE_URL, **self.admin_auth).json()
+        self.assertEqual(data["count"], 1)
+        row = data["results"][0]
+        self.assertEqual(row["uom"], self.variant.base_uom.code)
+        self.assertEqual(Decimal(str(row["qty_base"])), Decimal("1.5"))
+        self.assertEqual(Decimal(str(row["net_merchandise"])), Decimal("16.00"))
+        self.assertEqual(Decimal(str(data["totals"]["qty_base"])), Decimal("1.5"))
+
+    def test_item_wise_keeps_a_measured_sale_unrounded(self):
+        # Sell by measure: 1 m of a 150 m roll is 1/150 roll. Rounding that to two
+        # places would report 0.01 roll -- half a metre too much.
+        metre, _ = UnitOfMeasure.objects.get_or_create(
+            code="M", defaults={"name": "Metre"}
+        )
+        by_metre = VariantUOM.objects.create(
+            variant=self.variant,
+            uom=metre,
+            conversion_factor=Decimal("0.006667"),
+            measure_per_base=Decimal(150),
+            default_selling_price=Decimal(1),
+        )
+        self._sell([{"variant_id": by_metre.id, "qty": 1}], "1.00")
+
+        row = self.client.get(ITEM_WISE_URL, **self.admin_auth).json()["results"][0]
+        self.assertEqual(Decimal(str(row["qty_base"])), Decimal("0.006667"))
 
     def test_item_wise_null_unit_cost_is_missing_not_zero(self):
         self._sell([{"variant_id": self.vuom.id, "qty": 1}], "10.00")

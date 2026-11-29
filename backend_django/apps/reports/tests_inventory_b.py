@@ -35,6 +35,7 @@ from apps.inventory.models import (
     ProductVariant,
     PurchaseOrder,
     StockAdjustment,
+    UnitOfMeasure,
     VariantUOM,
 )
 from apps.pos.models import SalesItem, SalesTransaction
@@ -241,6 +242,54 @@ class DeadStockReportTests(InventoryReportBTestBase):
         # 60 days since the sale is now outside a 31-day window.
         self.assertEqual(rows[2]["days_since_last_sale"], 60)
 
+    def test_a_sale_returned_through_another_selling_unit_is_no_demand(self):
+        # 1 pack of 2 sold, then the same 2 base units returned as 2 singles: the
+        # shelf is back where it was. Netting raw quantities (1 - 2 = -1) would call
+        # that demand; netting BASE units (2 - 2 = 0) correctly does not.
+        variant, pack = self._variant("30kg", sku="CEM-30")
+        single_uom, _ = UnitOfMeasure.objects.get_or_create(
+            code="SGL", defaults={"name": "Single"}
+        )
+        single = VariantUOM.objects.create(
+            variant=variant,
+            uom=single_uom,
+            conversion_factor=Decimal(1),
+            default_selling_price=Decimal("140.00"),
+        )
+        self._stock(variant, "6")
+        self._sale(pack, "1", days_ago=10)
+        self._sale(single, "-2", days_ago=9)
+
+        response = self.client.get(DEAD_STOCK_URL)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("CEM-30", [row["sku"] for row in response.data["results"]])
+
+    def test_metres_sold_and_returned_net_to_exactly_zero(self):
+        # Sell by measure: 1 m of a 150 m roll is 1/150 roll, which no decimal
+        # holds exactly. Three 1 m sales and one 3 m return are no demand at all,
+        # so the roll is still dead stock -- a leftover 1e-20 must not say "sold".
+        variant, _ = self._variant("Wire", sku="WIRE-150")
+        metre_uom, _ = UnitOfMeasure.objects.get_or_create(
+            code="M", defaults={"name": "Metre"}
+        )
+        by_metre = VariantUOM.objects.create(
+            variant=variant,
+            uom=metre_uom,
+            conversion_factor=Decimal("0.006667"),
+            measure_per_base=Decimal(150),
+            default_selling_price=Decimal("12.00"),
+        )
+        self._stock(variant, "1")
+        for days_ago in (12, 11, 10):
+            self._sale(by_metre, "1", days_ago=days_ago, price="12")
+        self._sale(by_metre, "-3", days_ago=9, price="12")
+
+        response = self.client.get(DEAD_STOCK_URL)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("WIRE-150", [row["sku"] for row in response.data["results"]])
+
     def test_a_non_numeric_days_parameter_is_a_400(self):
         response = self.client.get(f"{DEAD_STOCK_URL}?days=soon")
 
@@ -283,6 +332,29 @@ class FastSlowReportTests(InventoryReportBTestBase):
         self.assertEqual(totals["qty_base"], Decimal(225))
         self.assertEqual(totals["net_merchandise"], Decimal("31500.00"))
 
+
+    def test_a_kilo_sale_keeps_its_three_decimals(self):
+        # Sell by measure: 3 kg of a 40 kg bag is 0.075 bag. Rounded like money it
+        # read 0.08 -- 200 g that never left the shelf.
+        variant, _ = self._variant("Loose", sku="CEM-KG")
+        kg, _ = UnitOfMeasure.objects.get_or_create(
+            code="KG", defaults={"name": "Kilogram"}
+        )
+        kilo = VariantUOM.objects.create(
+            variant=variant,
+            uom=kg,
+            conversion_factor=Decimal("0.025"),
+            measure_per_base=Decimal(40),
+            default_selling_price=Decimal("7.50"),
+        )
+        self._sale(kilo, "3", price="7.50")
+
+        response = self.client.get(f"{FAST_SLOW_URL}?{RANGE}")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        row = response.data["results"][0]
+        self.assertEqual(row["qty_base"], Decimal("0.075"))
+        self.assertEqual(response.data["totals"]["qty_base"], Decimal("0.075"))
 
 class CycleCountReportTests(InventoryReportBTestBase):
     def test_corrections_with_signed_peso_variance_and_the_shrinkage_kpi(self):

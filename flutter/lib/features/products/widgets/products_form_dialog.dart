@@ -138,25 +138,38 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
   String _creditKind = 'NONE';
   late final TextEditingController _costController;
   late final TextEditingController _initialController;
-  late final TextEditingController _packFactorController;
-  late final TextEditingController _packPriceController;
-  late final TextEditingController _packBarcodeController;
   int? _categoryId;
   int? _brandId;
   int? _baseUomId;
-  int? _packUomId;
-  bool _alsoSoldAsPack = false;
-  bool _packIsSmaller = false;
 
-  /// Sell loose (add only): halves/quarters ticked, each with its own price.
+  // "Other ways to sell it" (add only, owner 2026-11-29): each way is ticked on
+  // its own and worded with the real unit codes, never "1 X = ? Y".
+
+  /// A bigger pack of the base unit: "1 BOX holds 10 BAG", "1 SACK holds 25 KG".
+  bool _wayPack = false;
+  int? _packUomId;
+  final _packCount = TextEditingController();
+  final _packPrice = TextEditingController();
+  final _packBarcode = TextEditingController();
+
+  /// The counted pieces inside one base unit, sold one by one: "1 BOX holds 24
+  /// CAN". Stock is then counted in the piece, so the piece becomes the base and
+  /// the box its ×24 unit (the shop's old "smaller unit" route, same result).
+  bool _wayPieces = false;
+  int? _piecesUomId;
+  final _piecesCount = TextEditingController();
+  final _piecesPrice = TextEditingController();
+  final _piecesBarcode = TextEditingController();
+
+  /// Halves/quarters of one opened base unit, each with its own price.
   final Set<int> _looseParts = {};
   final Map<int, TextEditingController> _loosePartPrice = {
     2: TextEditingController(),
     4: TextEditingController(),
   };
 
-  /// Sell loose by weight or length: the kilo/metre unit, how many one base
-  /// unit holds, and its price.
+  /// By the kilo or metre from an opened base unit: the kilo/metre unit, how
+  /// many one base unit holds, and its price.
   bool _looseMeasure = false;
   int? _looseMeasureUomId;
   final _loosePerBase = TextEditingController();
@@ -245,11 +258,12 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
     );
     _costController = TextEditingController(text: '0');
     _initialController = TextEditingController(text: '0');
-    _packFactorController = TextEditingController(text: '10');
-    _packPriceController = TextEditingController();
-    _packBarcodeController = TextEditingController();
     _brands = List<Brand>.of(widget.brands);
-    _units = List<UnitOfMeasure>.of(widget.units);
+    // HALF/QTR (the "Sell in parts" units) are never a base, pack or piece.
+    _units = [
+      for (final unit in widget.units)
+        if (!unit.isPartOfOne) unit,
+    ];
     _editVariants = List<ProductVariant>.of(
       product?.variants ?? const <ProductVariant>[],
     );
@@ -259,7 +273,6 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
     _categoryId = product?.categoryId ?? widget.categories.firstOrNull?.id;
     _brandId = product?.brandId ?? _brands.firstOrNull?.id;
     _baseUomId = variant?.baseUomId ?? _units.firstOrNull?.id;
-    _packUomId = _packUnitOptions.firstOrNull?.id;
     _imageUrl = product?.imageUrl ?? '';
     _storedAtId = product?.storedAtId ?? _defaultStoredAtId();
     _allowDiscount = product?.allowDiscount ?? true;
@@ -313,10 +326,25 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
   bool get _storedAtChanged =>
       _storedAtTouched && _storedAtId != widget.product?.storedAtId;
 
-  List<UnitOfMeasure> get _packUnitOptions => [
+  /// Counted units other than the base: what a pack or a piece can be. A kilo
+  /// or metre of a bag is "By the kilo or metre", never a pack.
+  List<UnitOfMeasure> get _countedOtherUnits => [
     for (final unit in _units)
-      if (unit.id != _baseUomId) unit,
+      if (unit.isWhole && unit.id != _baseUomId) unit,
   ];
+
+  /// Untick every other way to sell it. Called whenever the base unit changes:
+  /// a box ticked for a bag base means nothing once the base is a kilo.
+  void _clearOtherWays() {
+    _wayPack = false;
+    _packUomId = null;
+    _wayPieces = false;
+    _piecesUomId = null;
+    _looseParts.clear();
+    _looseMeasure = false;
+    _looseMeasureUomId = null;
+    _measuredNewUnit = null;
+  }
 
   @override
   void dispose() {
@@ -331,9 +359,12 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
       _creditValueController,
       _costController,
       _initialController,
-      _packFactorController,
-      _packPriceController,
-      _packBarcodeController,
+      _packCount,
+      _packPrice,
+      _packBarcode,
+      _piecesCount,
+      _piecesPrice,
+      _piecesBarcode,
       ..._loosePartPrice.values,
       _loosePerBase,
       _looseMeasurePrice,
@@ -509,14 +540,20 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
       if (!_units.any((u) => u.id == created.id)) {
         _units.add(created);
       }
+      if (created.id != _baseUomId) _clearOtherWays();
       _baseUomId = created.id;
-      if (_packUomId == _baseUomId || _packUomId == null) {
-        _packUomId = _packUnitOptions.firstOrNull?.id;
-      }
     });
   }
 
-  Future<void> _createPackUnitInline() async {
+  /// "+ New" beside a pack or piece picker: creates the unit and picks it.
+  ///
+  /// A pack or a piece is counted in ones. When the new code measures an amount
+  /// (LB, FT...), the server makes it measured, so it is not picked: the picker
+  /// says why instead of leaving an empty field.
+  Future<void> _createOtherUnitInline(
+    String key,
+    void Function(int id) pick,
+  ) async {
     final creator = widget.onCreateUnit;
     if (creator == null) return;
     final created = await showCreateCustomUnitDialog(context, creator);
@@ -525,11 +562,17 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
       if (!_units.any((u) => u.id == created.id)) {
         _units.add(created);
       }
-      if (created.id != _baseUomId) {
-        _packUomId = created.id;
+      if (!created.isWhole) {
+        _measuredNewUnit = (key: key, code: created.code);
+        return;
       }
+      _measuredNewUnit = null;
+      if (created.id != _baseUomId) pick(created.id);
     });
   }
+
+  /// The last "+ New" unit that measures an amount, and the picker it came from.
+  ({String key, String code})? _measuredNewUnit;
 
   /// Picks a photo and keeps its BYTES (the server refuses a local path).
   Future<void> _selectImage() async {
@@ -579,16 +622,24 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
   /// Opening stock in BASE units.
   double get _openingBaseQty => _num(_initialController);
 
+  /// The units a shop means by "by weight", "by length" and "by volume" first,
+  /// whatever order the server lists them in (G before KG must not win).
+  static const _everydayMeasures = ['KG', 'M', 'L'];
+
   void _pickKind(TrackingKind kind) {
-    final options = kind.unitsIn(_units);
+    final options = _measuresFirst(kind.unitsIn(_units));
     if (options.isEmpty) return;
     setState(() {
+      if (options.first.id != _baseUomId) _clearOtherWays();
       _baseUomId = options.first.id;
-      if (_packUomId == _baseUomId || _packUomId == null) {
-        _packUomId = _packUnitOptions.firstOrNull?.id;
-      }
     });
   }
+
+  static List<UnitOfMeasure> _measuresFirst(List<UnitOfMeasure> units) => [
+    for (final code in _everydayMeasures)
+      ...units.where((u) => u.code.toUpperCase() == code),
+    ...units.where((u) => !_everydayMeasures.contains(u.code.toUpperCase())),
+  ];
 
   static String? _validatePrice(String? raw) {
     final value = double.tryParse(raw?.trim().replaceAll(',', '') ?? '');
@@ -633,36 +684,35 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
 
     final existing = widget.product;
     if (existing == null) {
-      final packUnit = _alsoSoldAsPack ? _unitWithId(_packUomId) : null;
-      final packFactor = _num(_packFactorController);
-      final packPrice = _num(_packPriceController);
-      final packBarcode = _packBarcodeController.text.trim();
       final baseUnit = _unitWithId(_baseUomId);
+      final packUnit = _packShown ? _unitWithId(_packUomId) : null;
+      final piecesUnit = _piecesShown ? _unitWithId(_piecesUomId) : null;
+      final piecesCount = _num(_piecesCount);
       final openingCost = _num(_costController);
 
-      // Bidirectional pack/unit setup: if the clerk defined the BIGGER unit
-      // first (e.g. BOX at ₱1,500) and then added a SMALLER loose unit (e.g.
-      // 1 BOX = 24 CAN at ₱70/CAN), automatically normalize so the smaller unit
-      // is stored as the factor-1 base unit and the bigger unit is ×24. That
-      // keeps every conversion factor exact without 2-decimal rounding loss.
+      // Pieces inside one base unit (1 BOX holds 24 CAN, ₱70 per CAN): the
+      // piece is stored as the factor-1 base and the box as its ×24 unit, so
+      // every conversion factor stays exact without 2-decimal rounding loss.
       final normalizeToSmaller =
-          _alsoSoldAsPack &&
-          _packIsSmaller &&
-          packUnit != null &&
-          baseUnit != null &&
-          packFactor > 1;
+          piecesUnit != null && baseUnit != null && piecesCount > 1;
 
-      final resolvedBaseUomId = normalizeToSmaller ? packUnit.id : _baseUomId!;
-      final resolvedSellingPrice = normalizeToSmaller ? packPrice : price;
-      final resolvedBarcode = normalizeToSmaller ? packBarcode : barcode;
+      final resolvedBaseUomId = normalizeToSmaller
+          ? piecesUnit.id
+          : _baseUomId!;
+      final resolvedSellingPrice = normalizeToSmaller
+          ? _num(_piecesPrice)
+          : price;
+      final resolvedBarcode = normalizeToSmaller
+          ? _piecesBarcode.text.trim()
+          : barcode;
       final resolvedOpeningQty = normalizeToSmaller
-          ? double.parse((_openingBaseQty * packFactor).toStringAsFixed(2))
+          ? double.parse((_openingBaseQty * piecesCount).toStringAsFixed(2))
           : _openingBaseQty;
       final resolvedOpeningCost = normalizeToSmaller
-          ? double.parse((openingCost / packFactor).toStringAsFixed(2))
+          ? double.parse((openingCost / piecesCount).toStringAsFixed(2))
           : openingCost;
       final resolvedThreshold = normalizeToSmaller
-          ? double.parse((threshold * packFactor).toStringAsFixed(2))
+          ? double.parse((threshold * piecesCount).toStringAsFixed(2))
           : threshold;
 
       Navigator.of(context).pop(
@@ -691,21 +741,24 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                 NewSellingUnit(
                   uomId: baseUnit.id,
                   uomCode: baseUnit.code,
-                  conversionFactor: packFactor,
+                  conversionFactor: piecesCount,
                   sellingPrice: price,
                   barcodeQr: barcode,
                 )
-              else if (_alsoSoldAsPack && packUnit != null)
-                NewSellingUnit(
-                  uomId: packUnit.id,
-                  uomCode: packUnit.code,
-                  conversionFactor: packFactor,
-                  sellingPrice: packPrice,
-                  barcodeQr: packBarcode,
-                ),
-              // Sell loose: posted after the create to their own endpoints;
-              // a refusal there is a partial create the screen names.
-              if (!normalizeToSmaller && _sellLooseShown) ..._looseUnits(),
+              else ...[
+                if (packUnit != null)
+                  NewSellingUnit(
+                    uomId: packUnit.id,
+                    uomCode: packUnit.code,
+                    conversionFactor: _num(_packCount),
+                    sellingPrice: _num(_packPrice),
+                    barcodeQr: _packBarcode.text.trim(),
+                  ),
+                // Halves, quarters and kilos: posted after the create to their
+                // own endpoints; a refusal there is a partial create the
+                // screen names.
+                if (_countedBase) ..._looseUnits(),
+              ],
             ],
             openingQty: resolvedOpeningQty,
             openingUnitCost: resolvedOpeningCost,
@@ -778,6 +831,8 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
               const FormStepHeader(step: 3, title: 'Pricing & Initial Stock'),
               const SizedBox(height: AppSpacing.md),
               ..._pricingAndInitialStock(),
+              const SizedBox(height: AppSpacing.lg),
+              ..._otherWays(context),
               const SizedBox(height: AppSpacing.lg),
               _preview(context),
             ],
@@ -999,7 +1054,7 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                   for (final option
                       in kind.unitsIn(_units).isEmpty
                           ? _units
-                          : kind.unitsIn(_units))
+                          : _measuresFirst(kind.unitsIn(_units)))
                     DropdownMenuItem(
                       value: option.id,
                       child: Text(option.label),
@@ -1008,12 +1063,10 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
                 validator: (value) =>
                     value == null ? 'Choose or create a base unit.' : null,
                 onChanged: (value) {
-                  if (value != null) {
+                  if (value != null && value != _baseUomId) {
                     setState(() {
+                      _clearOtherWays();
                       _baseUomId = value;
-                      if (_packUomId == _baseUomId || _packUomId == null) {
-                        _packUomId = _packUnitOptions.firstOrNull?.id;
-                      }
                     });
                   }
                 },
@@ -1034,27 +1087,34 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
           ],
         ],
       ),
-      if (unit != null) _fractionSwitch(unit),
-      if (unit != null && _sellLooseShown) ..._sellLooseSection(unit),
+      if (unit != null) _fractionRule(unit),
     ];
   }
 
-  /// Sell loose is offered on a NEW product whose base unit is counted whole
-  /// (a bag, a roll), and not while the base is being swapped for a smaller
-  /// pack unit.
-  bool get _sellLooseShown {
+  /// The base is counted whole (a bag, a box, a roll), so halves, kilos from
+  /// an opened one and the pieces inside it make sense. A kilo base already
+  /// sells any amount and is offered a pack only.
+  bool get _countedBase {
     final unit = _shownBaseUnit;
-    return !_editing &&
-        unit != null &&
-        unit.isWhole &&
-        !(_alsoSoldAsPack && _packIsSmaller);
+    return !_editing && unit != null && unit.isWhole;
   }
 
-  /// Units that can be any amount (KG, M), other than the base.
-  List<UnitOfMeasure> get _looseMeasureUnits => [
+  /// A ticked pack is used only while the pieces route is off (they share the
+  /// base and cannot both rename it).
+  bool get _packShown => !_editing && _wayPack && !_piecesShown;
+
+  bool get _piecesShown => _countedBase && _wayPieces;
+
+  /// Anything other than the pieces route is ticked.
+  bool get _anyLooseOrPack =>
+      _wayPack || _looseParts.isNotEmpty || _looseMeasure;
+
+  /// Units that can be any amount (KG, M), other than the base, everyday
+  /// ones first.
+  List<UnitOfMeasure> get _looseMeasureUnits => _measuresFirst([
     for (final unit in _units)
       if (!unit.isWhole && unit.id != _baseUomId) unit,
-  ];
+  ]);
 
   List<NewSellingUnit> _looseUnits() {
     const codes = {2: 'HALF', 4: 'QTR'};
@@ -1080,141 +1140,552 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
     ];
   }
 
-  /// "Sell loose": ½, ¼ and By weight or length, each ticked on its own.
-  List<Widget> _sellLooseSection(UnitOfMeasure unit) {
+  /// Whether the base unit takes fractions, STATED rather than switched.
+  ///
+  /// Fractions belong to the unit (`UnitOfMeasure.isWhole`, set by the server
+  /// and enforced on every sale, transfer and adjustment): PC and BAG are whole,
+  /// KG and M are not. Part of a whole item (a half bag, a kilo of a bag, a
+  /// metre of a roll) is set up in step 4, which keeps the stock in the whole
+  /// unit.
+  Widget _fractionRule(UnitOfMeasure unit) {
     final code = unit.code;
-    final measureUnits = _looseMeasureUnits;
-    final measureCode = _unitWithId(_looseMeasureUomId)?.code ?? 'unit';
-    const symbols = {2: '½', 4: '¼'};
-    return [
-      const SizedBox(height: AppSpacing.md),
-      Text(
-        'Sell loose',
-        key: const ValueKey('sell-loose'),
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
-      Text(
-        'Sold from an opened $code as well? Stock stays counted in $code.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      for (final parts in [2, 4]) ...[
-        CheckboxListTile(
-          key: ValueKey('sell-loose-$parts'),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text('${symbols[parts]} $code'),
-          value: _looseParts.contains(parts),
-          onChanged: (on) => setState(
-            () => on == true
-                ? _looseParts.add(parts)
-                : _looseParts.remove(parts),
+    final piece = _unitWithId(_piecesUomId)?.code;
+    final String rule;
+    if (!unit.isWhole) {
+      rule = '$code already sells in any amount, such as 0.5 $code.';
+    } else if (_piecesShown && piece != null) {
+      rule =
+          '$code is counted in whole numbers. Because its $piece are sold one '
+          'by one, stock will be counted in $piece (step 4).';
+    } else {
+      rule =
+          '$code is counted in whole numbers. Selling half a $code, kilos or '
+          'metres from an opened one, or a box of them? Tick it in step 4, '
+          'Other ways to sell it.';
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            unit.isWhole ? Icons.looks_one_outlined : Icons.straighten,
+            size: 18,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-        ),
-        if (_looseParts.contains(parts))
-          TextFormField(
-            key: ValueKey('sell-loose-price-$parts'),
-            controller: _loosePartPrice[parts],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_decimalFormatter],
-            decoration: InputDecoration(
-              labelText: 'Selling price per ${symbols[parts]} $code',
-              prefixText: '₱ ',
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              rule,
+              key: const ValueKey('fraction-rule'),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            validator: sellingUnitPriceError,
           ),
-      ],
-      CheckboxListTile(
-        key: const ValueKey('sell-loose-measure'),
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('By weight or length (any amount)'),
-        subtitle: measureUnits.isEmpty
-            ? const Text('Add a unit such as KG or M first.')
-            : null,
-        value: _looseMeasure,
-        onChanged: measureUnits.isEmpty
-            ? null
-            : (on) => setState(() {
-                _looseMeasure = on == true;
-                _looseMeasureUomId ??= measureUnits.first.id;
-              }),
+        ],
       ),
-      if (_looseMeasure && measureUnits.isNotEmpty) ...[
-        DropdownButtonFormField<int>(
-          key: const ValueKey('sell-loose-measure-unit'),
-          isExpanded: true,
-          initialValue: _looseMeasureUomId,
-          decoration: const InputDecoration(labelText: 'Sold by'),
-          items: [
-            for (final option in measureUnits)
-              DropdownMenuItem(value: option.id, child: Text(option.label)),
+    );
+  }
+
+  /// Step 4, "Other ways to sell it": one list of plain choices in the real
+  /// unit codes. A counted base (BAG) offers ½, ¼, by the kilo or metre, a
+  /// bigger pack, and the pieces inside; a measured base (KG) offers a pack.
+  List<Widget> _otherWays(BuildContext context) {
+    final unit = _shownBaseUnit;
+    if (unit == null) return const [];
+    final code = unit.code;
+    final counted = unit.isWhole;
+    final small = Theme.of(context).textTheme.bodySmall;
+    return [
+      const FormStepHeader(step: 4, title: 'Other ways to sell it'),
+      const SizedBox(height: AppSpacing.sm),
+      Column(
+        key: const ValueKey('other-ways'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            counted
+                ? 'Optional. A customer can always buy whole $code. Tick each '
+                      'other way they can buy it; stock stays counted in $code '
+                      'unless you sell the pieces inside one.'
+                : 'Optional. $code already sells in any amount, such as '
+                      '0.5 $code. Tick below if it also comes in a pack.',
+            style: small,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (counted) ...[
+            for (final parts in [2, 4]) ..._partWay(parts, code),
+            ..._measureWay(code),
           ],
-          onChanged: (value) => setState(() => _looseMeasureUomId = value),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextFormField(
-          key: const ValueKey('sell-loose-per-base'),
-          controller: _loosePerBase,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [_decimalFormatter],
-          decoration: InputDecoration(
-            labelText: '$measureCode in one $code',
-            helperText: 'e.g. 40 kg in a bag, 150 m in a roll',
-          ),
-          validator: (raw) => measurePerBaseError(raw, baseCode: code),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextFormField(
-          key: const ValueKey('sell-loose-measure-price'),
-          controller: _looseMeasurePrice,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [_decimalFormatter],
-          decoration: InputDecoration(
-            labelText: 'Selling price per $measureCode',
-            prefixText: '₱ ',
-          ),
-          validator: sellingUnitPriceError,
-        ),
-      ],
+          ..._packWay(code, counted: counted),
+          if (counted) ..._piecesWay(code),
+        ],
+      ),
     ];
   }
 
-  /// "Allow fractional quantity?": fractions belong to the UNIT (PC is always
-  /// whole, KG is not), so the switch flips to a same-kind unit with the other
-  /// rule when the shop has one, and is locked, saying why, when it has none.
-  Widget _fractionSwitch(UnitOfMeasure unit) {
-    UnitOfMeasure? other;
-    for (final candidate in TrackingKind.of(unit).unitsIn(_units)) {
-      if (candidate.isWhole != unit.isWhole) {
-        other = candidate;
-        break;
-      }
-    }
-    final String subtitle;
-    if (other == null) {
-      subtitle = unit.isWhole
-          ? 'Keep this off for indivisible items such as hammers. '
-                '${unit.code} is always sold in whole numbers.'
-                '${_sellLooseShown ? ' Selling by the half ${unit.code.toLowerCase()}, '
-                          'the kilo or the metre? Use Sell loose below.' : ''}'
-          : '${unit.code} can be sold in parts, such as 0.5 ${unit.code}.';
-    } else {
-      subtitle = unit.isWhole
-          ? 'Keep this off for indivisible items such as hammers.'
-          : 'On: ${unit.code} can be sold in parts. Off switches to '
-                '${other.code}, counted in whole numbers.';
-    }
-    final changeTo = other;
-    return SwitchListTile(
-      key: const ValueKey('fraction-switch'),
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Allow fractional quantity?'),
-      subtitle: Text(subtitle),
-      value: !unit.isWhole,
-      onChanged: changeTo == null
-          ? null
-          : (_) => setState(() => _baseUomId = changeTo.id),
+  /// Why a counted-base choice is greyed out while the pieces are sold.
+  Widget? _blockedByPieces() {
+    if (!_piecesShown) return null;
+    final piece = _unitWithId(_piecesUomId)?.code ?? 'the piece';
+    return Text(
+      'Not while the pieces inside are sold: stock is counted in $piece.',
     );
+  }
+
+  Widget _wayBox(String key, List<Widget> children) => Container(
+    key: ValueKey(key),
+    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: AppColors.surfaceSunken,
+      borderRadius: BorderRadius.circular(AppRadii.medium),
+      border: Border.all(color: AppColors.border),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+
+  Widget _wayHint(String key, String text) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm),
+    child: Text(
+      text,
+      key: ValueKey(key),
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+    ),
+  );
+
+  Widget _moneyField(
+    String key,
+    TextEditingController controller,
+    String label,
+  ) => TextFormField(
+    key: ValueKey(key),
+    controller: controller,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [_decimalFormatter],
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(labelText: label, prefixText: '₱ '),
+    validator: sellingUnitPriceError,
+  );
+
+  /// "How many BAG in one BOX?": more than 1, at most two decimals.
+  String? _countError(String? raw, {required String what}) {
+    final text = (raw ?? '').trim();
+    final value = double.tryParse(text);
+    if (value == null || value <= 1) {
+      return 'Enter how many $what (more than 1).';
+    }
+    if (sellingUnitDecimalPlaces(text) > 2) return 'Use at most 2 decimals.';
+    return null;
+  }
+
+  Widget _countField(
+    String key,
+    TextEditingController controller, {
+    required String label,
+    required String suffix,
+    required String what,
+    String? hint,
+  }) => TextFormField(
+    key: ValueKey(key),
+    controller: controller,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [_decimalFormatter],
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      suffixText: suffix,
+    ),
+    validator: (raw) => _countError(raw, what: what),
+  );
+
+  /// A picker of counted units for a pack or a piece, with "+ New".
+  Widget _countedUnitPicker({
+    required String key,
+    required String label,
+    required int? selected,
+    required int? exclude,
+    required void Function(int id) onPick,
+  }) {
+    final options = [
+      for (final unit in _countedOtherUnits)
+        if (unit.id != exclude) unit,
+    ];
+    final measured = _measuredNewUnit?.key == key
+        ? _measuredNewUnit!.code
+        : null;
+    final picker = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey('$key-list-${options.length}-$selected'),
+            child: DropdownButtonFormField<int>(
+              key: ValueKey(key),
+              isExpanded: true,
+              initialValue: options.any((u) => u.id == selected)
+                  ? selected
+                  : null,
+              decoration: InputDecoration(labelText: label),
+              items: [
+                for (final unit in options)
+                  DropdownMenuItem(
+                    value: unit.id,
+                    child: Text(unit.label, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              validator: (value) =>
+                  value == null ? 'Choose or create a unit.' : null,
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    _measuredNewUnit = null;
+                    onPick(value);
+                  });
+                }
+              },
+            ),
+          ),
+        ),
+        if (widget.onCreateUnit != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              key: ValueKey('$key-new'),
+              onPressed: () => _createOtherUnitInline(key, onPick),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('New'),
+            ),
+          ),
+        ],
+      ],
+    );
+    if (measured == null) return picker;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        picker,
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          '$measured measures an amount, so it cannot be a pack or a piece. '
+          'Choose a unit you count, such as BOX, CASE or CAN.',
+          key: ValueKey('$key-measured'),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.error,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// ½ or ¼ of one opened base unit.
+  List<Widget> _partWay(int parts, String code) {
+    final name = parts == 2 ? 'half' : 'quarter';
+    final symbol = parts == 2 ? '½' : '¼';
+    final ticked = _looseParts.contains(parts);
+    return [
+      CheckboxListTile(
+        key: ValueKey('way-$name'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(
+          parts == 2
+              ? 'Half a $code ($symbol $code)'
+              : 'A quarter of a $code ($symbol $code)',
+        ),
+        subtitle:
+            _blockedByPieces() ??
+            Text('Sold from an opened $code. Stock stays counted in $code.'),
+        value: ticked,
+        onChanged: _piecesShown
+            ? null
+            : (on) => setState(
+                () => on == true
+                    ? _looseParts.add(parts)
+                    : _looseParts.remove(parts),
+              ),
+      ),
+      if (ticked && !_piecesShown)
+        _wayBox('way-$name-box', [
+          _moneyField(
+            'way-$name-price',
+            _loosePartPrice[parts]!,
+            'Price for $symbol $code',
+          ),
+        ]),
+    ];
+  }
+
+  /// Any amount by the kilo or metre from an opened base unit.
+  List<Widget> _measureWay(String code) {
+    final units = _looseMeasureUnits;
+    final measure = _unitWithId(_looseMeasureUomId)?.code ?? 'KG';
+    final perBase = double.tryParse(_loosePerBase.text.trim());
+    final price = double.tryParse(_looseMeasurePrice.text.trim());
+    final basePrice = _num(_sellingController);
+    return [
+      CheckboxListTile(
+        key: const ValueKey('way-measure'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text('By the kilo or metre, from an opened $code'),
+        subtitle:
+            _blockedByPieces() ??
+            Text(
+              units.isEmpty
+                  ? 'Add a unit such as KG or M first.'
+                  : 'Any amount, such as 3 KG from a bag or 2.5 M from a '
+                        'roll. Stock stays counted in $code.',
+            ),
+        value: _looseMeasure,
+        onChanged: _piecesShown || units.isEmpty
+            ? null
+            : (on) => setState(() {
+                _looseMeasure = on == true;
+                _looseMeasureUomId ??= units.first.id;
+              }),
+      ),
+      if (_looseMeasure && !_piecesShown && units.isNotEmpty)
+        _wayBox('way-measure-box', [
+          DropdownButtonFormField<int>(
+            key: const ValueKey('way-measure-unit'),
+            isExpanded: true,
+            initialValue: _looseMeasureUomId,
+            decoration: const InputDecoration(labelText: 'Sold by'),
+            items: [
+              for (final option in units)
+                DropdownMenuItem(value: option.id, child: Text(option.label)),
+            ],
+            onChanged: (value) => setState(() => _looseMeasureUomId = value),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const ValueKey('way-measure-amount'),
+                  controller: _loosePerBase,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [_decimalFormatter],
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'How many $measure in one $code?',
+                    hintText: 'e.g. 40',
+                    suffixText: measure,
+                  ),
+                  validator: (raw) => measurePerBaseError(raw, baseCode: code),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _moneyField(
+                  'way-measure-price',
+                  _looseMeasurePrice,
+                  'Price per $measure',
+                ),
+              ),
+            ],
+          ),
+          if (perBase != null && perBase > 1 && price != null)
+            _wayHint(
+              'way-measure-hint',
+              '1 $code = ${formatQuantity(perBase)} $measure · '
+                  '${formatPeso(price)} per $measure '
+                  '(${formatPeso(price * perBase)} for a whole $code'
+                  '${basePrice > 0 ? ', your $code price is ${formatPeso(basePrice)}' : ''})',
+            ),
+        ]),
+    ];
+  }
+
+  /// A pack that fits how a measured base is bought: nails by the sack, wire
+  /// by the roll, paint by the can.
+  String _packExample(String code) => _kind.packExample(code);
+
+  /// A bigger pack of the base unit: 1 BOX holds 10 BAG, 1 SACK holds 25 KG.
+  List<Widget> _packWay(String code, {required bool counted}) {
+    final pack = _unitWithId(_packUomId)?.code ?? 'pack';
+    final count = double.tryParse(_packCount.text.trim());
+    final price = double.tryParse(_packPrice.text.trim());
+    final basePrice = _num(_sellingController);
+    final blocked = _piecesShown;
+    return [
+      CheckboxListTile(
+        key: const ValueKey('way-pack'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(
+          counted
+              ? 'In a bigger pack (box, case, bundle)'
+              : 'In a pack (sack, roll, box)',
+        ),
+        subtitle:
+            _blockedByPieces() ??
+            Text(
+              counted
+                  ? 'e.g. a BOX of 10 $code, sold as one. Stock stays counted '
+                        'in $code.'
+                  : 'e.g. ${_packExample(code)}, sold as one. Stock stays '
+                        'counted in $code.',
+            ),
+        value: _wayPack,
+        onChanged: blocked
+            ? null
+            : (on) => setState(() {
+                _wayPack = on == true;
+                _packUomId ??= _countedOtherUnits.firstOrNull?.id;
+              }),
+      ),
+      if (_wayPack && !blocked)
+        _wayBox('way-pack-box', [
+          _countedUnitPicker(
+            key: 'way-pack-unit',
+            label: 'Pack',
+            selected: _packUomId,
+            exclude: null,
+            onPick: (id) => _packUomId = id,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _countField(
+                  'way-pack-count',
+                  _packCount,
+                  label: 'How many $code in one $pack?',
+                  suffix: code,
+                  what: '$code are in one $pack',
+                  hint: 'e.g. 10 or 2.5',
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _moneyField(
+                  'way-pack-price',
+                  _packPrice,
+                  'Price per $pack',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextFormField(
+            key: const ValueKey('way-pack-barcode'),
+            controller: _packBarcode,
+            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+            decoration: InputDecoration(
+              labelText: 'Barcode on the $pack (leave blank to auto-generate)',
+              prefixIcon: const Icon(Icons.barcode_reader),
+            ),
+          ),
+          if (count != null && count > 1 && price != null)
+            _wayHint(
+              'way-pack-hint',
+              '1 $pack = ${formatQuantity(count)} $code · '
+                  '${formatPeso(price / count)} per $code'
+                  '${basePrice > 0 ? ' (your $code price is ${formatPeso(basePrice)})' : ''}',
+            ),
+        ]),
+    ];
+  }
+
+  /// The counted pieces inside one base unit, sold one by one: 1 BOX holds 24
+  /// CAN. Stock is then counted in the piece.
+  List<Widget> _piecesWay(String code) {
+    final piece = _unitWithId(_piecesUomId)?.code ?? 'piece';
+    final count = double.tryParse(_piecesCount.text.trim());
+    final price = double.tryParse(_piecesPrice.text.trim());
+    final basePrice = _num(_sellingController);
+    final opening = _openingBaseQty;
+    final blocked = !_wayPieces && _anyLooseOrPack;
+    return [
+      CheckboxListTile(
+        key: const ValueKey('way-pieces'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text('The pieces inside a $code, sold one by one'),
+        subtitle: Text(
+          blocked
+              ? 'Untick the choices above first: once the pieces are sold, '
+                    'stock is counted in the piece, not in $code.'
+              : 'e.g. a BOX of 24 CAN, sold per CAN. Stock will then be '
+                    'counted in the piece.',
+        ),
+        value: _wayPieces,
+        onChanged: blocked
+            ? null
+            : (on) => setState(() {
+                _wayPieces = on == true;
+                _piecesUomId ??= _countedOtherUnits.firstOrNull?.id;
+              }),
+      ),
+      if (_wayPieces)
+        _wayBox('way-pieces-box', [
+          _countedUnitPicker(
+            key: 'way-pieces-unit',
+            label: 'Piece',
+            selected: _piecesUomId,
+            exclude: null,
+            onPick: (id) => _piecesUomId = id,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _countField(
+                  'way-pieces-count',
+                  _piecesCount,
+                  label: 'How many $piece in one $code?',
+                  suffix: piece,
+                  what: '$piece are in one $code',
+                  hint: 'e.g. 12, 24, 100',
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _moneyField(
+                  'way-pieces-price',
+                  _piecesPrice,
+                  'Price per $piece',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextFormField(
+            key: const ValueKey('way-pieces-barcode'),
+            controller: _piecesBarcode,
+            inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+            decoration: InputDecoration(
+              labelText: 'Barcode on one $piece (leave blank to auto-generate)',
+              prefixIcon: const Icon(Icons.barcode_reader),
+            ),
+          ),
+          _wayHint(
+            'way-pieces-hint',
+            count != null && count > 1
+                ? 'Stock will be counted in $piece: 1 $code = '
+                      '${formatQuantity(count)} $piece'
+                      '${opening > 0 ? ', so the opening ${formatQuantity(opening)} $code becomes ${formatQuantity(opening * count)} $piece' : ''}.'
+                      '${price != null ? ' ${formatPeso(price)} per $piece is ${formatPeso(price * count)} per $code' : ''}'
+                      '${price != null && basePrice > 0 ? ' (your $code price is ${formatPeso(basePrice)})' : ''}'
+                      '${price != null ? '.' : ''}'
+                : 'Stock will be counted in $piece. Enter how many are in one '
+                      '$code.',
+          ),
+        ]),
+    ];
   }
 
   Widget _storedAtField() => Column(
@@ -1303,7 +1774,6 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
       // const SizedBox(height: AppSpacing.md),
       // _utangMarkupFields(),
       // const SizedBox(height: AppSpacing.md),
-      _packSection(context),
       const SizedBox(height: AppSpacing.md),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1347,226 +1817,6 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
       const SizedBox(height: AppSpacing.md),
       _storedAtField(),
     ];
-  }
-
-  Widget _packSection(BuildContext context) {
-    final options = _packUnitOptions;
-    final selectedPackId = options.any((u) => u.id == _packUomId)
-        ? _packUomId
-        : options.firstOrNull?.id;
-    final packUnit = _unitWithId(selectedPackId);
-    final packCode = packUnit?.code ?? 'pack';
-    final factor = double.tryParse(_packFactorController.text.trim()) ?? 0;
-    final packPriceText = _packPriceController.text.trim();
-    final packPrice = double.tryParse(packPriceText);
-    final basePrice = _num(_sellingController);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SwitchListTile(
-          key: const ValueKey('also-sold-as-pack'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Also sold / bought in another unit'),
-          subtitle: const Text(
-            'Add a bigger pack (e.g. Box of 24 CAN) or a smaller loose unit (e.g. 24 CAN inside 1 BOX).',
-          ),
-          value: _alsoSoldAsPack,
-          onChanged: (value) => setState(() {
-            _alsoSoldAsPack = value;
-            if (value && (_packUomId == null || _packUomId == _baseUomId)) {
-              _packUomId = _packUnitOptions.firstOrNull?.id;
-            }
-          }),
-        ),
-        if (_alsoSoldAsPack)
-          Container(
-            key: const ValueKey('add-pack-section'),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceSunken,
-              borderRadius: BorderRadius.circular(AppRadii.medium),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SegmentedButton<bool>(
-                  key: const ValueKey('pack-direction-toggle'),
-                  segments: [
-                    ButtonSegment<bool>(
-                      value: false,
-                      label: Text('1 $packCode = ? $_baseCode'),
-                    ),
-                    ButtonSegment<bool>(
-                      value: true,
-                      label: Text('1 $_baseCode = ? $packCode'),
-                    ),
-                  ],
-                  selected: {_packIsSmaller},
-                  onSelectionChanged: (values) =>
-                      setState(() => _packIsSmaller = values.first),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: KeyedSubtree(
-                        key: ValueKey(
-                          'pack-uom-list-${options.length}-$selectedPackId',
-                        ),
-                        child: DropdownButtonFormField<int>(
-                          key: const ValueKey('pack-unit-picker'),
-                          isExpanded: true,
-                          initialValue: selectedPackId,
-                          decoration: InputDecoration(
-                            labelText: _packIsSmaller
-                                ? 'Smaller unit (Can, Piece, Kg…)'
-                                : 'Pack unit (Box, Bag, Roll…)',
-                          ),
-                          items: [
-                            for (final unit in options)
-                              DropdownMenuItem(
-                                value: unit.id,
-                                child: Text(
-                                  unit.label,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          validator: (value) => value == null
-                              ? 'Choose or create a unit.'
-                              : null,
-                          onChanged: (value) =>
-                              setState(() => _packUomId = value),
-                        ),
-                      ),
-                    ),
-                    if (widget.onCreateUnit != null) ...[
-                      const SizedBox(width: AppSpacing.sm),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: OutlinedButton.icon(
-                          key: const ValueKey('new-pack-uom-button'),
-                          onPressed: _createPackUnitInline,
-                          icon: const Icon(Icons.add, size: 18),
-                          label: const Text('New'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const ValueKey('pack-factor-field'),
-                        controller: _packFactorController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [_decimalFormatter],
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: _packIsSmaller
-                              ? 'How many $packCode in 1 $_baseCode?'
-                              : 'Contains how many $_baseCode?',
-                          hintText: _packIsSmaller
-                              ? 'e.g. 12, 24, 100'
-                              : 'e.g. 40 or 2.5',
-                          suffixText: _packIsSmaller ? packCode : _baseCode,
-                        ),
-                        validator: (raw) {
-                          if (_packIsSmaller) {
-                            final text = (raw ?? '').trim();
-                            final value = double.tryParse(text);
-                            if (value == null || value <= 1) {
-                              return 'Enter how many $packCode fit in 1 $_baseCode (> 1).';
-                            }
-                            if (sellingUnitDecimalPlaces(text) > 2) {
-                              return 'Use at most 2 decimals.';
-                            }
-                            return null;
-                          }
-                          return sellingUnitFactorError(
-                            raw,
-                            baseCode: _baseCode,
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: TextFormField(
-                        key: const ValueKey('pack-price-field'),
-                        controller: _packPriceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [_decimalFormatter],
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Selling price per $packCode',
-                          hintText: '0.00',
-                          prefixText: '₱ ',
-                        ),
-                        validator: _validatePrice,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  key: const ValueKey('pack-barcode-field'),
-                  controller: _packBarcodeController,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                  ],
-                  decoration: InputDecoration(
-                    labelText:
-                        'Factory barcode for $packCode (leave blank to auto-generate)',
-                    hintText: 'Scan or type the $packCode barcode',
-                    prefixIcon: const Icon(Icons.barcode_reader),
-                  ),
-                ),
-                if (factor > 0 &&
-                    packPrice != null &&
-                    packPrice >= 0 &&
-                    packPriceText.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    key: const ValueKey('pack-live-hint'),
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: BorderRadius.circular(AppRadii.small),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Text(
-                      _packIsSmaller
-                          ? '1 $_baseCode = ${formatQuantity(factor)} $packCode · '
-                                '${formatPeso(packPrice)} / $packCode '
-                                '(${formatPeso(packPrice * factor)} per $_baseCode'
-                                '${basePrice > 0 ? ' vs your $_baseCode price ${formatPeso(basePrice)}' : ''})'
-                                ' · Stock will be tracked in $packCode'
-                          : '1 $packCode = ${formatQuantity(factor)} $_baseCode · '
-                                'per-$_baseCode equivalent ${formatPeso(packPrice / factor)}'
-                                '${basePrice > 0 ? ' vs your $_baseCode price ${formatPeso(basePrice)}' : ''}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
   }
 
   /// Shared utang markup controls used in both Add Product and Edit Product so
@@ -1931,12 +2181,67 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
     ),
   ];
 
+  /// One preview line per ticked way to sell it, in the same words as step 4.
+  List<String> _otherWaysSummary() {
+    final code = _baseCode;
+    final pack = _unitWithId(_packUomId)?.code;
+    final piece = _unitWithId(_piecesUomId)?.code;
+    final measure = _unitWithId(_looseMeasureUomId)?.code;
+    return [
+      if (_piecesShown && piece != null && _num(_piecesCount) > 1)
+        'Pieces: 1 $code = ${formatQuantity(_num(_piecesCount))} $piece · '
+            '${formatPeso(_num(_piecesPrice))} / $piece · stock counted in $piece',
+      if (_packShown && pack != null && _num(_packCount) > 1)
+        'Pack: 1 $pack = ${formatQuantity(_num(_packCount))} $code · '
+            '${formatPeso(_num(_packPrice))} / $pack',
+      if (_countedBase && !_piecesShown) ...[
+        if (_looseParts.contains(2))
+          'Half: ½ $code · ${formatPeso(_num(_loosePartPrice[2]!))}',
+        if (_looseParts.contains(4))
+          'Quarter: ¼ $code · ${formatPeso(_num(_loosePartPrice[4]!))}',
+        if (_looseMeasure && measure != null && _num(_loosePerBase) > 1)
+          'By the $measure: 1 $code = ${formatQuantity(_num(_loosePerBase))} '
+              '$measure · ${formatPeso(_num(_looseMeasurePrice))} / $measure',
+      ],
+    ];
+  }
+
+  /// How much of the base one sale may take, in step 4's terms. It replaces
+  /// "Smaller amount sales: Not allowed", which read as a contradiction once
+  /// half a BAG or kilos from a bag were ticked.
+  String _amountsLine(UnitOfMeasure unit) {
+    final code = unit.code;
+    if (!unit.isWhole) return 'Amounts: any amount, such as 0.5 $code';
+    final piece = _piecesInPreview;
+    if (piece != null) return 'Amounts: whole ${piece.code} only';
+    final looseTicked =
+        _countedBase &&
+        !_piecesShown &&
+        (_looseParts.isNotEmpty || _looseMeasure);
+    return looseTicked
+        ? 'Amounts: whole $code, or the other ways listed below'
+        : 'Amounts: whole $code only';
+  }
+
+  /// The piece stock will be counted in once saved ("pieces inside"), or null.
+  ({String code, double count})? get _piecesInPreview {
+    final piece = _unitWithId(_piecesUomId)?.code;
+    final count = _num(_piecesCount);
+    if (!_piecesShown || piece == null || count <= 1) return null;
+    return (code: piece, count: count);
+  }
+
   /// The live summary from the teammate form, in real figures.
   Widget _preview(BuildContext context) {
     final name = _nameController.text.trim();
     final unit = _shownBaseUnit;
     final price = _num(_sellingController);
     final base = _openingBaseQty;
+    final piece = _piecesInPreview;
+    final total = piece == null
+        ? '${formatQuantity(base)} $_baseCode'
+        : '${formatQuantity(base * piece.count)} ${piece.code} '
+              '(${formatQuantity(base)} $_baseCode)';
     return Container(
       key: const ValueKey('stock-preview'),
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -1959,21 +2264,10 @@ class _ProductsFormDialogState extends State<ProductsFormDialog> {
           const SizedBox(height: AppSpacing.sm),
           Text(name.isEmpty ? 'Unnamed product' : name),
           Text('Tracking: ${_kind.label}'),
-          Text('Total available: ${formatQuantity(base)} $_baseCode'),
-          Text(
-            'Smaller amount sales: '
-            '${unit != null && !unit.isWhole ? 'Allowed' : 'Not allowed'}',
-          ),
+          Text('Total available: $total'),
+          if (unit != null) Text(_amountsLine(unit)),
           Text('Selling: ${formatPeso(price)} / $_baseCode'),
-          if (_alsoSoldAsPack &&
-              _unitWithId(_packUomId) != null &&
-              _num(_packFactorController) > 0) ...[
-            Text(
-              'Pack: 1 ${_unitWithId(_packUomId)!.code} = '
-              '${formatQuantity(_num(_packFactorController))} $_baseCode · '
-              '${formatPeso(_num(_packPriceController))} / ${_unitWithId(_packUomId)!.code}',
-            ),
-          ],
+          for (final line in _otherWaysSummary()) Text(line),
           Text(
             'Stored at: ${_storedAtName.isEmpty ? 'not chosen' : _storedAtName}',
           ),

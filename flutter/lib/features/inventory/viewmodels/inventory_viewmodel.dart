@@ -350,7 +350,10 @@ class InventoryViewmodel extends ChangeNotifier {
       return (unit: null, error: 'Enter a unit name (e.g. Piece, Kilogram).');
     }
     try {
-      final id = await _catalogueLists.createUnit(
+      // The saved row is the answer: it carries the server's whole-number flag.
+      // The re-read only refreshes the shared list (it is paginated, so it may
+      // not hold the new row).
+      final created = await _catalogueLists.createUnitRow(
         code: trimmedCode,
         name: trimmedName,
       );
@@ -358,14 +361,7 @@ class InventoryViewmodel extends ChangeNotifier {
       _units
         ..clear()
         ..addAll(units);
-      UnitOfMeasure? created;
-      for (final u in _units) {
-        if (u.id == id) {
-          created = u;
-          break;
-        }
-      }
-      created ??= UnitOfMeasure(id: id, code: trimmedCode, name: trimmedName);
+      if (!_units.any((u) => u.id == created.id)) _units.add(created);
       notifyListeners();
       return (unit: created, error: null);
     } on CatalogueServiceException catch (error) {
@@ -549,7 +545,9 @@ class InventoryViewmodel extends ChangeNotifier {
     required double creditMarkupValue,
     bool reload = true,
   }) async {
-    final normalizedValue = creditMarkupKind == 'NONE' ? 0.0 : creditMarkupValue;
+    final normalizedValue = creditMarkupKind == 'NONE'
+        ? 0.0
+        : creditMarkupValue;
     try {
       await _catalogue.patchSellingUnit(unitId, {
         'default_selling_price': sellingPrice.toStringAsFixed(2),
@@ -685,9 +683,9 @@ class InventoryViewmodel extends ChangeNotifier {
   /// line instead of printing a blank one. The names are the SERVER's; this only
   /// joins them, which keeps the stock and low-stock tables from wording the same
   /// fact two different ways.
-  String stockSplitLabelFor(int variantId) => stockByLocationFor(variantId)
-      .map((row) => '${row.locationName} ${formatQuantity(row.qty)}')
-      .join(' · ');
+  String stockSplitLabelFor(int variantId) => stockByLocationFor(
+    variantId,
+  ).map((row) => '${row.locationName} ${formatQuantity(row.qty)}').join(' · ');
 
   /// The newest batch: what an upward correction lands on, and where the
   /// displayed cost comes from (decision 08 — no weighted average, no charging).

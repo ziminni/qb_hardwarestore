@@ -31,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../../support/phase4_fakes.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The empty copy of a completed load: one for "nothing recorded in this
 /// period", one for "the filters hide everything".
@@ -121,6 +122,12 @@ Future<void> _pumpPage(
 }
 
 void main() {
+  // The shell starts as a collapsed icon rail by default
+  // (`SidebarCollapsePreference.cached => _cached ?? true`); this file reads
+  // the expanded sidebar's labels, so the stored choice is set to it.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({'sidebar_collapsed': false}),
+  );
   testWidgets('the page and its menu entry are called Stock adjustments', (
     tester,
   ) async {

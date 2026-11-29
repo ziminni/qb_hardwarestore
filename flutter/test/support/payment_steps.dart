@@ -59,3 +59,23 @@ Future<void> goToReviewStep(WidgetTester tester) => _nextUntil(
   tester,
   find.descendant(of: paymentNext, matching: find.text('Complete transaction')),
 );
+
+/// Picks [label] in tender row [row]'s Method dropdown.
+///
+/// The dialog scrolls: with the Payment, Delivery and Discount sections the
+/// second row's dropdown (and on a short window even the first) sits below
+/// the fold, where a tap lands on nothing. A cashier scrolls to it; so does
+/// this.
+Future<void> chooseTenderMethod(
+  WidgetTester tester,
+  int row,
+  String label,
+) async {
+  final dropdown = find.byKey(ValueKey('pos-tender-method-$row'));
+  await tester.ensureVisible(dropdown);
+  await tester.pumpAndSettle();
+  await tester.tap(dropdown);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}

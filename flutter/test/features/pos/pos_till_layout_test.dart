@@ -30,6 +30,7 @@ import '../../support/phase4_fakes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import '../../support/payment_steps.dart';
 
 class _StubPosRepository extends PosRepository {
   _StubPosRepository() : super(PosService());
@@ -221,6 +222,10 @@ void main() {
     await _pump(tester, const Size(1600, 1000));
     await tester.tap(find.text('Proceed to payment'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('pos-tender-method-0')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pos-tender-method-0')));
     await tester.pumpAndSettle();
     expect(find.text('Card'), findsNothing);
@@ -275,10 +280,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(find.text('Next'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('pos-tender-method-0')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('GCash').last);
-    await tester.pumpAndSettle();
+    await chooseTenderMethod(tester, 0, 'GCash');
 
     expect(find.text('Payment fees'), findsOneWidget);
     expect(find.text(formatPeso(covered + 3)), findsOneWidget);

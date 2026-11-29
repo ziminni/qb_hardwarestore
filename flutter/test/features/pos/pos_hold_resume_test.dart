@@ -168,6 +168,9 @@ void main() {
 
       await tester.tap(find.text('Hold transaction'));
       await tester.pumpAndSettle();
+      // Store-ops round 2: Hold asks for an optional note first.
+      await tester.tap(find.byKey(const ValueKey('hold-cart-confirm-button')));
+      await tester.pumpAndSettle();
 
       expect(heldService.holds, hasLength(1));
       final posted = heldService.holds.single;
@@ -213,6 +216,9 @@ void main() {
       await pumpTill(tester);
 
       await tester.tap(find.text('Hold transaction'));
+      await tester.pumpAndSettle();
+      // Store-ops round 2: Hold asks for an optional note first.
+      await tester.tap(find.byKey(const ValueKey('hold-cart-confirm-button')));
       await tester.pumpAndSettle();
 
       expect(

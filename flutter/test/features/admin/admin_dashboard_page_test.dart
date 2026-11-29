@@ -53,7 +53,19 @@ Map<String, dynamic> _sections() => {
       {'date': '2026-11-18', 'total': '30871.40', 'transactions': 5},
     ],
     'top_products_month': [
-      {'name': 'Gravel — 3/4 inch', 'qty': '9.00', 'total': '12150.00'},
+      {
+        'name': 'Gravel — 3/4 inch',
+        'qty': '9.00',
+        'uom': 'CU.M',
+        'total': '12150.00',
+      },
+      // An opened bag is part of its product: 10.5 bags, one row.
+      {
+        'name': 'Portland Cement — 40kg',
+        'qty': '10.50',
+        'uom': 'BAG',
+        'total': '2730.00',
+      },
     ],
     'by_cashier_today': <Map<String, dynamic>>[],
   },
@@ -315,6 +327,14 @@ void main() {
 
     expect(find.textContaining('· 5 transactions'), findsOneWidget);
     expect(find.text('₱30,871.40'), findsOneWidget);
+  });
+
+  testWidgets('best sellers name the base unit of what sold', (tester) async {
+    await _pump(tester, _FakeService());
+    await _open(tester, 'Sales');
+
+    expect(find.text('Qty 10.5 BAG sold'), findsOneWidget);
+    expect(find.text('Qty 9 CU.M sold'), findsOneWidget);
   });
 
   testWidgets('breakdown bars are sized against the largest row', (

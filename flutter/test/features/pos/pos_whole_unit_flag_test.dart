@@ -65,6 +65,23 @@ void main() {
     );
   });
 
+  testWidgets('typing 1.5 key by key on a whole unit never becomes 15', (
+    tester,
+  ) async {
+    await _pumpDialog(tester, _item(unit: 'BAG', isWhole: true));
+
+    // A cashier types one key at a time; a formatter that dropped the point
+    // turned this into "15" and sold ten times the amount.
+    for (final typed in const ['1', '1.', '1.5']) {
+      await tester.enterText(find.byType(TextFormField), typed);
+      await tester.pump();
+    }
+
+    final field = tester.widget<TextFormField>(find.byType(TextFormField));
+    expect(field.controller!.text, '1.5');
+    expect(find.text('Use a whole number for BAG'), findsOneWidget);
+  });
+
   testWidgets('a unit coded PC but flagged measured ACCEPTS 1.5', (
     tester,
   ) async {

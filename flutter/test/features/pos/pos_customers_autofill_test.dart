@@ -175,12 +175,7 @@ void main() {
         await goToPaymentStep(tester);
 
         // Switch tender method to Utang.
-        await tester.tap(
-          find.byKey(const ValueKey('pos-tender-method-0')),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Utang').last);
-        await tester.pumpAndSettle();
+        await chooseTenderMethod(tester, 0, 'Utang');
 
         // Utang fields are automatically filled with Manang Rosa's saved details.
         final nameField = tester.widget<TextFormField>(

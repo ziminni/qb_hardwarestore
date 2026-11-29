@@ -33,16 +33,31 @@ class InventorySaleLine {
     required this.sku,
     required this.quantity,
     required this.unitPrice,
+    this.variantId,
+    this.quantityBase,
+    this.baseUnitCode = '',
   });
 
-  /// The selling unit's id. The only field the wire sends that identifies WHICH
-  /// product was sold: names must be resolved against the catalogue.
+  /// The selling unit's id: whole bag, half bag and kilo are three of these.
   final int variantUomId;
   final String productName;
   final String variantName;
   final String sku;
+
+  /// In the SELLING unit: 1 half bag is 1 here.
   final double quantity;
   final double unitPrice;
+
+  /// The product variant the selling unit belongs to, so a whole bag and a half
+  /// bag of the same cement rank as ONE product. Null on an older server.
+  final int? variantId;
+
+  /// [quantity] in the variant's base unit, as the server converted it: 1 half
+  /// bag is 0.5 here. Null on an older server.
+  final double? quantityBase;
+
+  /// The base unit's code ("BAG"), the unit [quantityBase] is in.
+  final String baseUnitCode;
   double get subtotal => quantity * unitPrice;
 }
 

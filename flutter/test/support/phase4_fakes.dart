@@ -30,6 +30,7 @@ import 'package:client/data/services/inventory_service.dart';
 import 'package:client/data/services/products_service.dart';
 import 'package:client/data/services/storage_location_service.dart';
 import 'package:client/features/inventory/viewmodels/inventory_viewmodel.dart';
+import 'package:client/features/products/widgets/tracking_kind.dart';
 
 /// A selling unit at factor 1 — the base unit the till prices.
 VariantUom variantUom({
@@ -401,7 +402,10 @@ class FakeProductsRepository extends ProductsRepository {
     );
   }
 
-  VariantUom _applySellingUnitPatch(VariantUom unit, Map<String, dynamic> body) {
+  VariantUom _applySellingUnitPatch(
+    VariantUom unit,
+    Map<String, dynamic> body,
+  ) {
     final price = body.containsKey('default_selling_price')
         ? double.tryParse('${body['default_selling_price']}') ??
               unit.defaultSellingPrice
@@ -650,7 +654,15 @@ class FakeCatalogueRepository extends CatalogueRepository {
   }
 
   @override
-  Future<int> createUnit({required String code, required String name}) async {
+  Future<int> createUnit({required String code, required String name}) async =>
+      (await createUnitRow(code: code, name: name)).id;
+
+  /// The server's rule since 2026-11-29: counted unless the code measures.
+  @override
+  Future<UnitOfMeasure> createUnitRow({
+    required String code,
+    required String name,
+  }) async {
     final error = writeError;
     if (error != null) throw CatalogueServiceException(error);
     createdUoms.add((code: code, name: name));
@@ -658,9 +670,12 @@ class FakeCatalogueRepository extends CatalogueRepository {
       id: 800 + createdUoms.length,
       code: code,
       name: name,
+      isWhole:
+          TrackingKind.of(UnitOfMeasure(id: 0, code: code, name: name)) ==
+          TrackingKind.quantity,
     );
     _units = [..._units, created];
-    return created.id;
+    return created;
   }
 }
 

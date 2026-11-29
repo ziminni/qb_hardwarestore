@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../support/fake_raw_printer.dart';
 
 void main() {
   Widget buildShell({
@@ -112,7 +113,10 @@ void main() {
           child: MaterialApp(
             home: MediaQuery(
               data: const MediaQueryData(size: Size(1280, 800)),
-              child: PosSettingsPage(lockSettings: controller),
+              child: PosSettingsPage(
+                raw: const NoPrintersRawPrinter(),
+                lockSettings: controller,
+              ),
             ),
           ),
         ),
@@ -195,6 +199,7 @@ void main() {
             home: MediaQuery(
               data: const MediaQueryData(size: Size(1280, 800)),
               child: PosSettingsPage(
+                raw: const NoPrintersRawPrinter(),
                 lockSettings: lockController,
                 tillSettings: tillController,
               ),

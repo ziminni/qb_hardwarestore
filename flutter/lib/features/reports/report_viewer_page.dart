@@ -1500,7 +1500,8 @@ _ReportView _salesByItemView(SalesByItemReport report) {
   return _ReportView(
     kpis: [
       (
-        label: 'Selling units',
+        // One per product variant: a bag sold whole and by the half is one.
+        label: 'Products',
         value: formatCount(report.variantCount),
         caption: null,
       ),
@@ -1532,7 +1533,10 @@ _ReportView _salesByItemView(SalesByItemReport report) {
       for (final row in report.page.rows)
         [
           row.name,
-          formatQuantity(row.qtyBase),
+          // In the product's base unit, so an opened bag reads "10.5 BAG".
+          row.uom.isEmpty
+              ? formatQuantity(row.qtyBase)
+              : '${formatQuantity(row.qtyBase)} ${row.uom}',
           formatPeso(row.net),
           // No costed deduction: the cost is unknown, so it is not shown as ₱0.
           row.cogs == null ? 'No cost on file' : formatPeso(row.cogs!),

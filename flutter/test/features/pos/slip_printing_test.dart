@@ -280,10 +280,21 @@ void main() {
 
     await tester.tap(find.byTooltip('One more').first);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Cracked sacks');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Reason for the return (required)'),
+      'Cracked sacks',
+    );
+    await tester.pumpAndSettle();
+    // The page opens on Exchange (store-ops round 2); a plain refund is the
+    // other mode.
+    await tester.tap(find.text('Refund'));
+    await tester.pumpAndSettle();
+    // A cash refund is only given once the cashier confirms no replacement
+    // is in store.
+    await tester.tap(find.byKey(const ValueKey('returns-no-replacement-check')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirm return'));
+    await tester.tap(find.byKey(const ValueKey('returns-confirm-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Post return'));
     await tester.pumpAndSettle();

@@ -308,13 +308,18 @@ void main() {
   setUpAll(_loadAppFonts);
 
   group('the teammate form (owner 2026-11-18)', () {
-    testWidgets('a new product has the three numbered steps in order', (
+    testWidgets('a new product has the four numbered steps in order', (
       tester,
     ) async {
       await openForm(tester);
       expect(find.text('Basic Information'), findsOneWidget);
       expect(find.text('Inventory Tracking'), findsOneWidget);
       expect(find.text('Pricing & Initial Stock'), findsOneWidget);
+      expect(find.text('Other ways to sell it'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Pricing & Initial Stock')).dy,
+        lessThan(tester.getTopLeft(find.text('Other ways to sell it')).dy),
+      );
       expect(find.text('First variant'), findsOneWidget);
       expect(find.byKey(const ValueKey('stock-preview')), findsOneWidget);
     });
@@ -376,38 +381,36 @@ void main() {
     );
 
     testWidgets(
-      'Also sold / bought as a pack adds flexible decimal pack unit with live hint',
+      'a pack of kilos (step 4) saves a decimal pack unit with a live hint',
       (tester) async {
         await openForm(tester);
         await fillBasics(tester);
         await tester.enterText(find.byKey(const ValueKey('base-price')), '15');
-        await tapKey(tester, const ValueKey('also-sold-as-pack'));
+        await tapKey(tester, const ValueKey('way-pack'));
+        expect(find.text('How many KG in one BAG?'), findsOneWidget);
 
         await tester.enterText(
-          find.byKey(const ValueKey('pack-factor-field')),
+          find.byKey(const ValueKey('way-pack-count')),
           '10',
         );
         await tester.enterText(
-          find.byKey(const ValueKey('pack-price-field')),
+          find.byKey(const ValueKey('way-pack-price')),
           '100',
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('pack-live-hint')), findsOneWidget);
         expect(
-          find.textContaining(
-            'per-KG equivalent ₱10.00 vs your KG price ₱15.00',
-          ),
+          find.text('1 BAG = 10 KG · ₱10.00 per KG (your KG price is ₱15.00)'),
           findsOneWidget,
         );
 
-        // Flexible decimal factor e.g. 2.5
+        // A decimal count such as 2.5 is allowed.
         await tester.enterText(
-          find.byKey(const ValueKey('pack-factor-field')),
+          find.byKey(const ValueKey('way-pack-count')),
           '2.5',
         );
         await tester.enterText(
-          find.byKey(const ValueKey('pack-price-field')),
+          find.byKey(const ValueKey('way-pack-price')),
           '30',
         );
         await tester.pumpAndSettle();
@@ -415,54 +418,9 @@ void main() {
         await save(tester);
         final draft = lastResult!.draft!;
         expect(draft.extraSellingUnits, hasLength(1));
+        expect(draft.extraSellingUnits.single.uomId, 2);
         expect(draft.extraSellingUnits.single.conversionFactor, 2.5);
         expect(draft.extraSellingUnits.single.sellingPrice, 30);
-      },
-    );
-
-    testWidgets(
-      'Defining bigger unit first then smaller loose unit auto-normalizes base cleanly',
-      (tester) async {
-        await openForm(tester);
-        await fillBasics(tester);
-        // Base starts as KG (id 1), price ₱1,500, cost ₱1,200, initial 10, reorder 2
-        await tester.enterText(find.byKey(const ValueKey('cost-field')), '1200');
-        await tester.enterText(find.byKey(const ValueKey('base-price')), '1500');
-        await tester.enterText(find.byKey(const ValueKey('initial-field')), '10');
-        await tester.enterText(find.byKey(const ValueKey('reorder-field')), '2');
-        await tapKey(tester, const ValueKey('also-sold-as-pack'));
-
-        // Switch direction to "Smaller unit" (1 KG = ? BAG -> here BAG is id 2)
-        await tester.tap(find.textContaining('1 KG = ?'));
-        await tester.pumpAndSettle();
-
-        await tester.enterText(
-          find.byKey(const ValueKey('pack-factor-field')),
-          '24',
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('pack-price-field')),
-          '70',
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.textContaining('Stock will be tracked in'),
-          findsOneWidget,
-        );
-
-        await save(tester);
-        final draft = lastResult!.draft!;
-        // Smaller unit becomes base (id 2 at ₱70), original bigger unit becomes ×24 at ₱1,500
-        expect(draft.baseUomId, 2);
-        expect(draft.sellingPrice, 70);
-        expect(draft.openingQty, 240);
-        expect(draft.openingUnitCost, 50);
-        expect(draft.minStockThreshold, 48);
-        expect(draft.extraSellingUnits, hasLength(1));
-        expect(draft.extraSellingUnits.single.uomId, 1);
-        expect(draft.extraSellingUnits.single.conversionFactor, 24);
-        expect(draft.extraSellingUnits.single.sellingPrice, 1500);
       },
     );
 

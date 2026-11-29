@@ -117,10 +117,17 @@ void main() {
       // 1. Receipts & numbering tab
       await tester.tap(find.byKey(const ValueKey('settings-menu-documents')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-section-documents')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-section-documents')),
+        findsOneWidget,
+      );
       expect(find.text('Document numbering series'), findsOneWidget);
-      expect(find.text('OR-001001'), findsOneWidget);
-      expect(find.byKey(const ValueKey('receipt-template-preview')), findsOneWidget);
+      // e2422646: system slips are Order Slips (OS), not Official Receipts.
+      expect(find.text('OS-001001'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('receipt-template-preview')),
+        findsOneWidget,
+      );
 
       // Updating the header field updates the live receipt preview.
       await tester.enterText(
@@ -139,7 +146,10 @@ void main() {
       // 2. Brands tab (live CRUD via repository)
       await tester.tap(find.byKey(const ValueKey('settings-menu-brands')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-section-brands')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-section-brands')),
+        findsOneWidget,
+      );
       expect(find.text('Holcim'), findsOneWidget);
       expect(find.text('FlowPro'), findsOneWidget);
 
@@ -156,7 +166,10 @@ void main() {
       // 3. Units (UOM) tab (live CRUD via repository + whole/fractional badges)
       await tester.tap(find.byKey(const ValueKey('settings-menu-units')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-section-units')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings-section-units')),
+        findsOneWidget,
+      );
       expect(find.text('PC'), findsOneWidget);
       expect(find.text('Whole unit'), findsOneWidget);
       expect(find.text('Fractional allowed'), findsOneWidget);

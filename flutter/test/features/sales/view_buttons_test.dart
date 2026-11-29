@@ -575,7 +575,12 @@ void main() {
     ) async {
       await pump(tester);
 
-      await _tapView(tester);
+      // The remodelled history (2026-11-25) carries View as an icon button.
+      final view = find.byTooltip('View details');
+      expect(view, findsOneWidget, reason: 'the row carries one View action');
+      await tester.ensureVisible(view);
+      await tester.tap(view);
+      await tester.pumpAndSettle();
 
       expect(find.byType(SalesDocumentSheet), findsOneWidget);
       expect(_inSheet('TRX-20261019-0001'), findsOneWidget);

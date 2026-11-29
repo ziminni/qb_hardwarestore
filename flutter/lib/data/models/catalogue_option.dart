@@ -41,6 +41,11 @@ class UnitOfMeasure {
   /// What a picker shows: `Kilogram (KG)`.
   String get label => '$name ($code)';
 
+  /// HALF and QTR: the units the server makes for "Sell in parts"
+  /// (`PART_UNITS` in inventory/services.py). They only ever mean ½ or ¼ of
+  /// one base unit, so no picker offers them as a base, a pack or a piece.
+  bool get isPartOfOne => const {'HALF', 'QTR'}.contains(code.toUpperCase());
+
   factory UnitOfMeasure.fromJson(Map<String, dynamic> json) {
     return UnitOfMeasure(
       id: intField(json, 'id'),

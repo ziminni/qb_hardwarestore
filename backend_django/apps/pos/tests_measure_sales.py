@@ -257,6 +257,18 @@ class MeasureSaleTests(MeasureSaleBase):
         self.assertEqual(pick_up[0]["qty"], "7.50")
         self.assertEqual(pick_up[0]["unit"], "KG")
 
+    def test_sale_line_carries_its_product_and_base_quantity(self):
+        # A dashboard that ranks products must add 3 KG to the bags sold, so the
+        # line says which product it is and how much of the BASE unit it took.
+        self.client.force_authenticate(user=self.cashier)
+        txn = self.sell(self.kilo, "3")
+        response = self.client.get(f"/api/v1/transactions/{txn.pk}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        line = response.json()["items"][0]
+        self.assertEqual(line["product_variant_id"], self.cement.pk)
+        self.assertEqual(line["qty_base"], "0.075")
+        self.assertEqual(line["base_uom_code"], "BAG")
+
     def test_sales_summary_profit_includes_kg_line(self):
         self.sell(self.kilo, "3")
         admin = User.objects.create_superuser(

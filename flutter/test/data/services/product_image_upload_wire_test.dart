@@ -143,6 +143,7 @@ void main() {
         'description': 'General purpose',
         'image_url': '',
         'stored_at': '9',
+        'is_active': 'true',
         // The never-discount switch, always stated on a create (its default is on).
         'allow_discount': 'true',
       });
@@ -196,6 +197,7 @@ void main() {
         'description': 'General purpose',
         'image_url': '',
         'stored_at': 9,
+        'is_active': true,
         'allow_discount': true,
       });
     });

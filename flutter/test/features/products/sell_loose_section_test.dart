@@ -1,4 +1,5 @@
-// Sell loose on Add Product (sell-by-measure plan, Task 8): a bag counted in
+// Halves, quarters and kilos on Add Product (sell-by-measure plan, Task 8;
+// now under step 4, Other ways to sell it): a bag counted in
 // whole numbers can be set up for ½, ¼ and any number of kilos right when it
 // is created, instead of hunting for "Add selling unit" in Edit afterwards.
 
@@ -94,13 +95,16 @@ void main() {
     await _chooseBag(tester);
     await _enter(tester, const ValueKey('base-price'), '260');
 
-    expect(find.textContaining('Use Sell loose below'), findsOneWidget);
+    expect(
+      find.textContaining('Tick it in step 4, Other ways to sell it'),
+      findsOneWidget,
+    );
 
-    await _tapKey(tester, const ValueKey('sell-loose-4'));
-    await _enter(tester, const ValueKey('sell-loose-price-4'), '70');
-    await _tapKey(tester, const ValueKey('sell-loose-measure'));
-    await _enter(tester, const ValueKey('sell-loose-per-base'), '40');
-    await _enter(tester, const ValueKey('sell-loose-measure-price'), '7.50');
+    await _tapKey(tester, const ValueKey('way-quarter'));
+    await _enter(tester, const ValueKey('way-quarter-price'), '70');
+    await _tapKey(tester, const ValueKey('way-measure'));
+    await _enter(tester, const ValueKey('way-measure-amount'), '40');
+    await _enter(tester, const ValueKey('way-measure-price'), '7.50');
 
     await _save(tester);
 
@@ -125,10 +129,10 @@ void main() {
     expect(_result!.draft!.extraSellingUnits, isEmpty);
   });
 
-  testWidgets('an item counted in kilos has no Sell loose section', (
+  testWidgets('an item counted in kilos offers no half, quarter or kilos', (
     tester,
   ) async {
     await _open(tester);
-    expect(find.byKey(const ValueKey('sell-loose-4')), findsNothing);
+    expect(find.byKey(const ValueKey('way-quarter')), findsNothing);
   });
 }

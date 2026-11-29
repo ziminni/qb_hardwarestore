@@ -518,17 +518,9 @@ void main() {
     expect(find.text('Loaded transactions'), findsWidgets);
     expect(find.text('Summary unavailable.'), findsOneWidget);
 
-    final label = find.text('All recorded transactions');
-    expect(label, findsOneWidget);
-    expect(
-      find.ancestor(of: label, matching: find.byType(OutlinedButton)),
-      findsNothing,
-      reason: 'it is a statement of scope, not a control',
-    );
-    expect(
-      find.ancestor(of: label, matching: find.byType(InkWell)),
-      findsNothing,
-      reason: 'nothing to tap, nothing to tap into',
-    );
+    // Range presets replaced the fixed scope label (2026-11-25). The default
+    // names the window the server applies when no dates are sent: its
+    // sales-summary default is the last 30 days.
+    expect(find.text('Last 30 days'), findsWidgets);
   });
 }

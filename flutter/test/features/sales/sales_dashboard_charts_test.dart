@@ -84,11 +84,75 @@ void main() {
     expect(find.text('6 sold'), findsOneWidget);
     expect(find.text('₱1,040.50'), findsOneWidget);
   });
+
+  testWidgets('an opened bag counts toward its product, not as a new one', (
+    tester,
+  ) async {
+    // 10 whole bags and one half bag of the SAME cement are one product that
+    // sold 10.5 bags, never two rows of 10 and 1 (and never rounded to 11).
+    final inventory = await _inventory(withHalfBag: true);
+    await tester.pumpWidget(
+      _wrap(SalesTopProducts(sales: _openedBagSales()), inventory: inventory),
+    );
+
+    expect(find.text('Cement Bag 40 kg'), findsOneWidget);
+    expect(find.text('BAG · 10.5 sold'), findsOneWidget);
+    expect(find.text('₱2,130.00'), findsOneWidget);
+    expect(find.text('2'), findsNothing, reason: 'one product, one rank');
+  });
+
+  testWidgets('without a catalogue the opened bag still joins its product', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(SalesTopProducts(sales: _openedBagSales())));
+
+    expect(find.text('BAG'), findsOneWidget);
+    expect(find.text('10.5 sold'), findsOneWidget);
+    expect(find.text('2'), findsNothing, reason: 'one product, one rank');
+  });
 }
+
+/// 10 whole bags (unit 8) and one half bag (unit 9, half of a bag) of variant 5,
+/// as the wire reports them: each line names its product and base quantity.
+List<InventorySale> _openedBagSales() => [
+  InventorySale(
+    transactionNo: 'TRX-20261031-0002',
+    date: DateTime(2026, 10, 31),
+    customer: 'Walk-in',
+    cashier: 'Rosa Cruz',
+    paymentMethod: 'Cash',
+    source: 'Walk-in',
+    status: InventorySaleStatus.completed,
+    lines: const [
+      InventorySaleLine(
+        variantUomId: 8,
+        productName: 'BAG',
+        variantName: 'BAG',
+        sku: 'BAG',
+        quantity: 10,
+        unitPrice: 200,
+        variantId: 5,
+        quantityBase: 10,
+        baseUnitCode: 'BAG',
+      ),
+      InventorySaleLine(
+        variantUomId: 9,
+        productName: 'HALF',
+        variantName: 'HALF',
+        sku: 'HALF',
+        quantity: 1,
+        unitPrice: 130,
+        variantId: 5,
+        quantityBase: 0.5,
+        baseUnitCode: 'BAG',
+      ),
+    ],
+  ),
+];
 
 /// The catalogue the dashboard resolves names against: one selling unit (id 8,
 /// code BAG) of a 40 kg cement bag.
-Future<InventoryViewmodel> _inventory() async {
+Future<InventoryViewmodel> _inventory({bool withHalfBag = false}) async {
   final inventory = InventoryViewmodel(
     products: FakeProductsRepository(
       products: [
@@ -104,6 +168,15 @@ Future<InventoryViewmodel> _inventory() async {
               name: '40 kg',
               sellingUoms: [
                 variantUom(id: 8, variantId: 5, price: 200, uomCode: 'BAG'),
+                if (withHalfBag)
+                  variantUom(
+                    id: 9,
+                    variantId: 5,
+                    price: 130,
+                    uomCode: 'HALF',
+                    uomId: 2,
+                    factor: 0.5,
+                  ),
               ],
             ),
           ],

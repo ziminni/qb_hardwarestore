@@ -49,12 +49,8 @@ Future<PosPaymentDetails?> _open(
   return result;
 }
 
-Future<void> _setMethod(WidgetTester tester, int row, String label) async {
-  await tester.tap(find.byKey(ValueKey('pos-tender-method-$row')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
-  await tester.pumpAndSettle();
-}
+Future<void> _setMethod(WidgetTester tester, int row, String label) =>
+    chooseTenderMethod(tester, row, label);
 
 /// Owner 2026-11-19: the discount is behind an off-by-default switch, like
 /// Deliver; its fields appear once it is on.

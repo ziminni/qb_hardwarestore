@@ -408,7 +408,13 @@ class _PosPaymentDialogState extends State<PosPaymentDialog> {
         _kind = preset.kind;
         _discountValue.text = formatQuantity(preset.value);
         _discountReason.text = preset.reason;
-        widget.cart?.setWholeSaleDiscount(_discount);
+        // After the first frame: this runs from initState, inside a build, and
+        // the cart notifies the till (a Provider) at once — "setState() called
+        // during build". The amount due reads the dialog's own fields, so the
+        // prefilled tender is already right without waiting for the cart.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.cart?.setWholeSaleDiscount(_discount);
+        });
       }
     }
   }
@@ -916,7 +922,10 @@ class _PosPaymentDialogState extends State<PosPaymentDialog> {
                             key: const ValueKey('pos-add-tender'),
                             // Off once every method has a row.
                             onPressed: _unusedChoices.isEmpty ? null : _addRow,
-                            icon: const Icon(Icons.call_split_rounded, size: 17),
+                            icon: const Icon(
+                              Icons.call_split_rounded,
+                              size: 17,
+                            ),
                             label: const Text('Split payment (Add method)'),
                           ),
                         ),
@@ -1572,7 +1581,7 @@ class _PosPaymentDialogState extends State<PosPaymentDialog> {
               formatPeso(row.amount),
               bold: false,
             ),
-          if ( _deliver && widget.lockedDeliveryFee == null)
+          if (_deliver && widget.lockedDeliveryFee == null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
@@ -1631,7 +1640,17 @@ class _PosPaymentDialogState extends State<PosPaymentDialog> {
                     ),
                   ),
                 ),
-                ?trailing,
+                // Flexible: at 760 px and 1.3x text "Split payment (Add
+                // method)" is wider than what the heading leaves, and a fixed
+                // trailing overflowed the row; it wraps instead. Aligned
+                // right, or a small switch would float mid-row.
+                if (trailing != null)
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: trailing,
+                    ),
+                  ),
               ],
             ),
             // The heading's line always shows; a switched-off section hides
@@ -1657,16 +1676,13 @@ class _PosPaymentDialogState extends State<PosPaymentDialog> {
   Widget _wholeSaleLineInclusionList(PosDiscountAmounts amounts) {
     final cart = widget.cart!;
     final lines = widget.currentLines;
-    final shares = allocateWholeSaleDiscountShares(
-      [
-        for (final line in lines)
-          (
-            amount: cart.creditSale ? line.creditTotal : line.total,
-            included: line.includeInDiscount,
-          ),
-      ],
-      amounts.discountAmount,
-    );
+    final shares = allocateWholeSaleDiscountShares([
+      for (final line in lines)
+        (
+          amount: cart.creditSale ? line.creditTotal : line.total,
+          included: line.includeInDiscount,
+        ),
+    ], amounts.discountAmount);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(

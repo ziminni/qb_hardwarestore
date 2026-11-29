@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.contrib.auth.models import Group
 from rest_framework.test import APIClient
 
+from apps.inventory.models import UnitOfMeasure, VariantUOM
 from apps.pos.services import process_sale
 from apps.pos.tests import POSTestBase
 
@@ -44,6 +45,33 @@ class AdminDashboardTests(POSTestBase):
         self.assertEqual(Decimal(sales["today_total"]), before + Decimal(30))
         self.assertEqual(sales["today_transactions"], 1)
         self.assertEqual(sales["top_products_month"][0]["total"], "30.00")
+
+    def test_a_best_seller_counts_an_opened_bag_in_whole_bags(self):
+        # Sell in parts: 3 whole units and one half of the SAME product is 3.5 of
+        # its base unit. Adding the raw quantities (3 + 1) reported 4.
+        half_uom, _ = UnitOfMeasure.objects.get_or_create(
+            code="HALF", defaults={"name": "Half"}
+        )
+        half = VariantUOM.objects.create(
+            variant=self.variant,
+            uom=half_uom,
+            conversion_factor=Decimal("0.5"),
+            default_selling_price=Decimal(5),
+        )
+        process_sale(
+            customer_id=self.customer.id,
+            cashier=self.cashier,
+            items_data=[
+                {"variant_id": self.vuom.id, "qty": 3},
+                {"variant_id": half.id, "qty": 1},
+            ],
+            payments_data=[{"method": "CASH", "amount_tendered": Decimal(35)}],
+        )
+        top = self._read().data["sales"]["top_products_month"]
+        self.assertEqual(len(top), 1)
+        self.assertEqual(top[0]["qty"], "3.50")
+        self.assertEqual(top[0]["uom"], self.variant.base_uom.code)
+        self.assertEqual(top[0]["total"], "35.00")
 
     def test_stock_value_is_counted(self):
         inventory = self._read().data["inventory"]

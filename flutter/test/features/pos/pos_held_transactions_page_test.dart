@@ -149,8 +149,30 @@ void main() {
 
       // Two parked baskets for the same customer are told apart by the money on
       // them, not only by the name.
-      expect(find.text(formatPeso(199)), findsOneWidget);
-      expect(find.text(formatPeso(1480.5)), findsOneWidget);
+      // Each card states its own total; a one-line basket also shows that
+      // amount on its item row (store-ops round 2 item breakdown).
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('held-cart-1')),
+          matching: find.text(formatPeso(199)),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('held-cart-2')),
+          matching: find.text(formatPeso(1480.5)),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('held-cart-1')),
+          matching: find.text(formatPeso(1480.5)),
+        ),
+        findsNothing,
+        reason: 'the money tells the two baskets apart',
+      );
     });
 
     testWidgets('Resume is the filled action, Void the quiet one', (

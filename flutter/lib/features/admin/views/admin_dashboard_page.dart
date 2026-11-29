@@ -216,6 +216,14 @@ String _count(DashboardSection s, String key) => formatCount(s.count(key));
 
 double _num(Object? value) => double.tryParse('${value ?? ''}') ?? 0;
 
+/// A best seller's quantity with its base unit ("10.5 BAG"); just the number
+/// from an older server that does not name the unit.
+String _soldQty(Map<String, dynamic> row) {
+  final qty = formatQuantity(_num(row['qty']));
+  final unit = row['uom'];
+  return unit is String && unit.isNotEmpty ? '$qty $unit' : qty;
+}
+
 DateTime? _date(Object? value) => DateTime.tryParse('${value ?? ''}');
 
 String _day(Object? value) {
@@ -612,10 +620,11 @@ class _SalesTab extends StatelessWidget {
             for (final (index, row) in s.rows('top_products_month').indexed)
               DashboardItem(
                 title: '${row['name']}',
-                status: 'Qty ${formatQuantity(_num(row['qty']))} sold',
+                // In the product's base unit: an opened bag adds 0.5 BAG.
+                status: 'Qty ${_soldQty(row)} sold',
                 chip: '#${index + 1}',
                 facts: [
-                  ('Sold', formatQuantity(_num(row['qty']))),
+                  ('Sold', _soldQty(row)),
                   ('Sales', formatPeso(_num(row['total']))),
                 ],
               ),

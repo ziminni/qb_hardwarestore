@@ -79,9 +79,11 @@ class ImageFileService {
       openFile(acceptedTypeGroups: const [_imageTypes]);
 
   /// The file's own name, never its directory.
+  ///
+  /// `XFile.name` splits only on the platform's own separator, so on Windows a
+  /// `/`-style path came back whole; both separators are stripped here.
   static String _nameOf(XFile file) {
-    final name = file.name;
-    if (name.isNotEmpty) return name;
-    return file.path.split(RegExp(r'[/\\]')).last;
+    final name = file.name.isNotEmpty ? file.name : file.path;
+    return name.split(RegExp(r'[/\\]')).last;
   }
 }

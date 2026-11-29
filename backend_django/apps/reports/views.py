@@ -22,7 +22,6 @@ Endpoints (mounted under /api/v1/reports/):
 from datetime import date, timedelta
 from decimal import Decimal
 from math import ceil
-from types import SimpleNamespace
 
 from django.db.models import (
     Case,
@@ -38,7 +37,7 @@ from django.db.models import (
     Value,
     When,
 )
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Round
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import status
@@ -65,7 +64,7 @@ from apps.pos.models import (
 )
 from apps.requisitions.models import Requisition
 from apps.users.permissions import IsInventoryRole, IsManagerRole
-from common.quantities import base_qty_sql, format_qty, to_base_qty
+from common.quantities import base_qty_sql, format_qty
 
 DEFAULT_RANGE_DAYS = 30
 # Decision 03: dead stock is measured over its own trailing window, 90 days by default.
@@ -81,6 +80,15 @@ _CENT = Decimal("0.01")
 
 def _q2(value: Decimal) -> Decimal:
     return value.quantize(_CENT)
+
+
+def _qty(value: Decimal) -> Decimal:
+    """A QUANTITY as the stock ledger keeps it: at least 2 places, at most 6.
+
+    Money is rounded to the centavo (`_q2`); a quantity is not. 3 kg sold from a
+    40 kg bag leaves 9.925 bags, and two places would report 9.93.
+    """
+    return Decimal(format_qty(value or _ZERO))
 
 
 def _unit_kpis(
@@ -313,7 +321,7 @@ def sales_summary_view(request):
         )
         .annotate(day=F("transaction__trans_date__date"))
         .values("day")
-        .annotate(qty_base=Sum(qty_base_expr))
+        .annotate(qty_base=Round(Sum(qty_base_expr), 6))
     }
     total_qty_base = sum(qty_base_by_day.values(), _ZERO)
 
@@ -532,29 +540,35 @@ def sales_summary_view(request):
 
 
 def _item_wise_rows(frm: date, to: date) -> list[dict]:
-    """One row per selling unit sold in the range, COGS merged in from the deductions.
+    """One row per product variant sold in the range, in its BASE unit, COGS merged in.
+
+    A variant sold through several selling units (a whole bag and a half bag, a roll
+    and a metre) is ONE product on the shelf, so it is one row here: every line is
+    converted to the base unit (`base_qty_sql`, the same rule as the stock ledger)
+    before it is summed. 10 bags and one half bag read "10.5 BAG", never two rows.
 
     Returns are negative completed rows, so every Sum already nets them out. COGS is
-    deduction qty x snapshotted unit_cost; a unit with only NULL-cost deductions gets
-    `cogs`/`gross_profit` None and counts its rows in `missing_cost_deductions`.
+    deduction qty x snapshotted unit_cost; a variant with only NULL-cost deductions
+    gets `cogs`/`gross_profit` None and counts its rows in `missing_cost_deductions`.
     """
+    qty_base = ExpressionWrapper(
+        base_qty_sql("qty", "variant_uom"),
+        output_field=DecimalField(max_digits=24, decimal_places=6),
+    )
     sales_rows = (
         SalesItem.objects.filter(
             transaction__status=SalesTransaction.Status.COMPLETED,
             transaction__trans_date__date__range=(frm, to),
         )
         .values(
-            "variant_uom_id",
             "variant_uom__variant_id",
             "variant_uom__variant__sku",
             "variant_uom__variant__product__base_name",
             "variant_uom__variant__variant_name",
-            "variant_uom__uom__code",
-            "variant_uom__conversion_factor",
-            "variant_uom__measure_per_base",
+            "variant_uom__variant__base_uom__code",
         )
         .annotate(
-            qty_sold=Sum("qty"),
+            qty_base=Round(Sum(qty_base), 6),
             merchandise_gross=Sum("subtotal"),
             item_discounts=Sum("item_discount_amount"),
             cart_discounts=Sum("cart_discount_amount"),
@@ -571,7 +585,7 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
             sales_item__transaction__status=SalesTransaction.Status.COMPLETED,
             sales_item__transaction__trans_date__date__range=(frm, to),
         )
-        .values("sales_item__variant_uom_id")
+        .values("sales_item__variant_uom__variant_id")
         .annotate(
             cogs=Sum(cost_expr, filter=Q(unit_cost__isnull=False)),
             costed=Count("id", filter=Q(unit_cost__isnull=False)),
@@ -579,7 +593,7 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
         )
     )
     cogs_map = {
-        row["sales_item__variant_uom_id"]: (
+        row["sales_item__variant_uom__variant_id"]: (
             _q2(row["cogs"]) if row["cogs"] is not None else _ZERO,
             row["costed"] or 0,
             row["missing"] or 0,
@@ -589,8 +603,7 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
 
     rows = []
     for row in sales_rows:
-        uom_id = row["variant_uom_id"]
-        qty_sold = row["qty_sold"] or _ZERO
+        variant_id = row["variant_uom__variant_id"]
         gross = _q2(row["merchandise_gross"] or _ZERO)
         discounts = _q2(
             (row["item_discounts"] or _ZERO) + (row["cart_discounts"] or _ZERO)
@@ -599,7 +612,7 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
         # Profit is measured on revenue WITHOUT VAT, like the sales summary: the VAT
         # in the shelf price belongs to the BIR, not to the store.
         net_ex_vat = _q2(row["net_ex_vat"] or _ZERO)
-        cogs_val, costed, missing = cogs_map.get(uom_id, (_ZERO, 0, 0))
+        cogs_val, costed, missing = cogs_map.get(variant_id, (_ZERO, 0, 0))
         if (costed + missing) > 0 and costed == 0:
             cogs = None
             profit = None
@@ -608,24 +621,14 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
             profit = _q2(net_ex_vat - cogs)
         rows.append(
             {
-                "variant_uom_id": uom_id,
-                "variant_id": row["variant_uom__variant_id"],
+                "variant_id": variant_id,
                 "sku": row["variant_uom__variant__sku"],
                 "product": row["variant_uom__variant__product__base_name"],
                 "variant": row["variant_uom__variant__variant_name"],
-                "uom": row["variant_uom__uom__code"],
-                "qty_sold": _q2(qty_sold),
-                "qty_base": Decimal(
-                    format_qty(
-                        to_base_qty(
-                            SimpleNamespace(
-                                conversion_factor=row["variant_uom__conversion_factor"],
-                                measure_per_base=row["variant_uom__measure_per_base"],
-                            ),
-                            qty_sold,
-                        )
-                    )
-                ),
+                "uom": row["variant_uom__variant__base_uom__code"],
+                # Up to 6 places, like the stock ledger: 1 m of a 150 m roll is
+                # 0.006667 roll, which two places would report as 0.01.
+                "qty_base": Decimal(format_qty(row["qty_base"] or _ZERO)),
                 "merchandise_gross": gross,
                 "discounts": discounts,
                 "net_merchandise": net,
@@ -642,7 +645,7 @@ def _item_wise_rows(frm: date, to: date) -> list[dict]:
 @api_view(["GET"])
 @permission_classes([IsManagerRole])
 def sales_by_item_view(request):
-    """Per selling unit (variant + UOM): base-unit qty, net merchandise, COGS, profit.
+    """Per product variant, in its base unit: qty, net merchandise, COGS, profit.
 
     GET /api/v1/reports/sales-by-item/?from=&to=
     """
@@ -662,7 +665,7 @@ def sales_by_item_view(request):
     total_ex_vat = _q2(sum((r["net_ex_vat"] for r in rows), _ZERO))
     totals = {
         "variant_count": len(rows),
-        "qty_base": _q2(sum((r["qty_base"] for r in rows), _ZERO)),
+        "qty_base": Decimal(format_qty(sum((r["qty_base"] for r in rows), _ZERO))),
         "net_merchandise": total_net,
         "net_ex_vat": total_ex_vat,
         "cogs": total_cogs,
@@ -1332,13 +1335,13 @@ def _sales_out_by_day(frm: date, to: date) -> list[dict]:
             transaction__trans_date__date__range=(frm, to),
         )
         .values("transaction__trans_date__date")
-        .annotate(qty=Sum(qty_base))
+        .annotate(qty=Round(Sum(qty_base), 6))
         .order_by("transaction__trans_date__date")
     )
     return [
         {
             "date": str(row["transaction__trans_date__date"]),
-            "qty_out": _q2(row["qty"] or _ZERO),
+            "qty_out": _qty(row["qty"] or _ZERO),
         }
         for row in rows
     ]
@@ -1357,7 +1360,7 @@ def _transfer_by_day(frm: date, to: date, key: str) -> list[dict]:
     return [
         {
             "date": str(row["line__transfer__created_at__date"]),
-            key: _q2(row["qty"] or _ZERO),
+            key: _qty(row["qty"] or _ZERO),
         }
         for row in rows
     ]
@@ -1376,7 +1379,7 @@ def _supplier_returns_by_day(frm: date, to: date) -> list[dict]:
     return [
         {
             "date": str(row["line__supplier_return__created_at__date"]),
-            "qty_out": _q2(row["qty"] or _ZERO),
+            "qty_out": _qty(row["qty"] or _ZERO),
         }
         for row in rows
     ]
@@ -1506,7 +1509,7 @@ def grn_report_view(request):
                 "supplier": receipt.po.supplier.company_name,
                 "delivery_receipt_no": receipt.delivery_receipt_no,
                 "items": len(lines),
-                "qty": _q2(sum((line.qty for line in lines), _ZERO)),
+                "qty": _qty(sum((line.qty for line in lines), _ZERO)),
                 "bill_id": bill.pk if bill else None,
                 "bill_total": _q2(bill.total_amount) if bill else None,
                 "bill_status": str(bill.status) if bill else None,
@@ -1515,7 +1518,7 @@ def grn_report_view(request):
     totals = {
         "receipts": len(rows),
         "items": sum(r["items"] for r in rows),
-        "qty": _q2(sum((r["qty"] for r in rows), _ZERO)),
+        "qty": _qty(sum((r["qty"] for r in rows), _ZERO)),
         "billed": sum(1 for r in rows if r["bill_id"] is not None),
         "unbilled": sum(1 for r in rows if r["bill_id"] is None),
         "bill_total": _q2(sum((r["bill_total"] or _ZERO for r in rows), _ZERO)),
@@ -1554,14 +1557,14 @@ def stn_report_view(request):
                 "to_location": transfer.to_location_id,
                 "to_location_name": transfer.to_location.name,
                 "lines": len(lines),
-                "qty": _q2(sum((line.base_qty for line in lines), _ZERO)),
+                "qty": _qty(sum((line.base_qty for line in lines), _ZERO)),
                 "status": "COMPLETED",
             }
         )
     totals = {
         "transfers": len(rows),
         "lines": sum(r["lines"] for r in rows),
-        "qty": _q2(sum((r["qty"] for r in rows), _ZERO)),
+        "qty": _qty(sum((r["qty"] for r in rows), _ZERO)),
     }
     return _paged(request, rows, {"from": str(frm), "to": str(to), "totals": totals})
 
@@ -1620,10 +1623,10 @@ def batch_age_view(request):
             row[key] = _q2(row[key])
     totals = {
         "variants": len(rows),
-        "qty_0_30": _q2(sum((r["qty_0_30"] for r in rows), _ZERO)),
-        "qty_30_90": _q2(sum((r["qty_30_90"] for r in rows), _ZERO)),
-        "qty_90_plus": _q2(sum((r["qty_90_plus"] for r in rows), _ZERO)),
-        "total_qty": _q2(sum((r["total_qty"] for r in rows), _ZERO)),
+        "qty_0_30": _qty(sum((r["qty_0_30"] for r in rows), _ZERO)),
+        "qty_30_90": _qty(sum((r["qty_30_90"] for r in rows), _ZERO)),
+        "qty_90_plus": _qty(sum((r["qty_90_plus"] for r in rows), _ZERO)),
+        "total_qty": _qty(sum((r["total_qty"] for r in rows), _ZERO)),
     }
     return _paged(request, rows, {"as_of": str(as_of), "totals": totals})
 
@@ -1683,7 +1686,7 @@ def shrinkage_view(request):
     for key in sorted(by_day):
         row = by_day[key]
         costed = row.pop("costed")
-        row["qty"] = _q2(row["qty"])
+        row["qty"] = _qty(row["qty"])
         # No costed loss that day: the peso value is unknown, never a fake 0.00.
         row["value"] = None if costed == 0 else _q2(row["value"])
         rows.append(row)
@@ -1702,7 +1705,7 @@ def shrinkage_view(request):
         SalesItem.objects.filter(
             transaction__status=SalesTransaction.Status.COMPLETED,
             transaction__trans_date__date__lt=frm,
-        ).aggregate(qty=Sum(qty_base))["qty"]
+        ).aggregate(qty=Round(Sum(qty_base), 6))["qty"]
         or _ZERO
     )
     returned_before = (
@@ -1725,15 +1728,15 @@ def shrinkage_view(request):
         or _ZERO
     )
 
-    loss_qty = _q2(sum((r["qty"] for r in rows), _ZERO))
+    loss_qty = _qty(sum((r["qty"] for r in rows), _ZERO))
     available = opening + received
     totals = {
         "qty": loss_qty,
         "value": _costed_total(rows),
         "missing_cost_lines": missing_lines,
         "adjustments": sum(r["adjustments"] for r in rows),
-        "opening_qty": _q2(opening),
-        "received_qty": _q2(received),
+        "opening_qty": _qty(opening),
+        "received_qty": _qty(received),
         "shrinkage_percent": (
             _q2((loss_qty / available) * Decimal(100)) if available > 0 else None
         ),
@@ -1782,14 +1785,14 @@ def adjustments_report_view(request):
                 "location": adjustment.location_id,
                 "location_name": adjustment.location.name,
                 "user": adjustment.user.full_name,
-                "qty": _q2(qty),
+                "qty": _qty(qty),
                 # No batch history: the cost is unknown, so the pesos are None, not 0.
                 "value": None if cost is None else _q2(qty * cost),
             }
         )
     totals = {
         "adjustments": len(rows),
-        "qty": _q2(sum((r["qty"] for r in rows), _ZERO)),
+        "qty": _qty(sum((r["qty"] for r in rows), _ZERO)),
         "value": _costed_total(rows),
         "missing_cost_lines": sum(1 for r in rows if r["value"] is None),
     }
@@ -1862,11 +1865,11 @@ def reorder_report_view(request):
                 "product": variant["product__base_name"],
                 "variant": variant["variant_name"],
                 "uom": variant["base_uom__code"],
-                "on_hand": _q2(total),
+                "on_hand": _qty(total),
                 "threshold": _q2(threshold),
                 "gap": _q2(threshold - total),
                 "locations": [
-                    {**shelf, "qty": _q2(shelf["qty"])} for shelf in locations
+                    {**shelf, "qty": _qty(shelf["qty"])} for shelf in locations
                 ],
             }
         )
@@ -1874,7 +1877,7 @@ def reorder_report_view(request):
     rows.sort(key=lambda row: (-row["gap"], row["sku"]))
     totals = {
         "variants": len(rows),
-        "on_hand": _q2(sum((r["on_hand"] for r in rows), _ZERO)),
+        "on_hand": _qty(sum((r["on_hand"] for r in rows), _ZERO)),
         "threshold": _q2(sum((r["threshold"] for r in rows), _ZERO)),
         "gap": _q2(sum((r["gap"] for r in rows), _ZERO)),
     }
@@ -1942,7 +1945,21 @@ def dead_stock_view(request):
             transaction__trans_date__date__range=(frm, today),
         )
         .values("variant_uom__variant_id")
-        .annotate(qty=Sum("qty"))
+        # Netted in BASE units: a pack sold and its singles returned is zero, even
+        # though the raw selling-unit quantities (1 and -2) are not.
+        .annotate(
+            # Rounded to the ledger's 6 places: 1 m of a 150 m roll is 1/150, so
+            # three metres sold and three returned would otherwise leave 1e-20.
+            qty=Round(
+                Sum(
+                    ExpressionWrapper(
+                        base_qty_sql("qty", "variant_uom"),
+                        output_field=DecimalField(max_digits=24, decimal_places=6),
+                    )
+                ),
+                6,
+            )
+        )
         # A quantity that nets back to zero is no evidence of demand.
         .exclude(qty=0)
         .values_list("variant_uom__variant_id", flat=True)
@@ -1979,7 +1996,7 @@ def dead_stock_view(request):
                 "product": variant["product__base_name"],
                 "variant": variant["variant_name"],
                 "uom": variant["base_uom__code"],
-                "on_hand": _q2(quantities["on_hand"]),
+                "on_hand": _qty(quantities["on_hand"]),
                 "days_since_last_sale": (
                     (today - timezone.localtime(sold_at).date()).days
                     if sold_at is not None
@@ -1992,7 +2009,7 @@ def dead_stock_view(request):
     rows.sort(key=lambda row: (-row["landed_value"], row["sku"]))
     totals = {
         "variants": len(rows),
-        "on_hand": _q2(sum((r["on_hand"] for r in rows), _ZERO)),
+        "on_hand": _qty(sum((r["on_hand"] for r in rows), _ZERO)),
         "landed_value": _q2(sum((r["landed_value"] for r in rows), _ZERO)),
     }
     return _paged(
@@ -2043,7 +2060,7 @@ def fast_slow_view(request):
             "variant_uom__variant__base_uom__code",
         )
         .annotate(
-            qty_base=Sum(qty_base),
+            qty_base=Round(Sum(qty_base), 6),
             gross=Sum("subtotal"),
             item_discounts=Sum("item_discount_amount"),
             cart_discounts=Sum("cart_discount_amount"),
@@ -2063,7 +2080,7 @@ def fast_slow_view(request):
             "variant": item["variant_uom__variant__variant_name"],
             "uom": item["variant_uom__variant__base_uom__code"],
             "band": band,
-            "qty_base": _q2(item["qty_base"] or _ZERO),
+            "qty_base": _qty(item["qty_base"] or _ZERO),
             "net_merchandise": net,
         }
 
@@ -2081,7 +2098,7 @@ def fast_slow_view(request):
         "skus_sold": count,
         "fast": fast_count,
         "slow": slow_count,
-        "qty_base": _q2(sum((item["qty_base"] or _ZERO for item in population), _ZERO)),
+        "qty_base": _qty(sum((item["qty_base"] or _ZERO for item in population), _ZERO)),
         "net_merchandise": _q2(
             sum((row_of(item, "-")["net_merchandise"] for item in population), _ZERO)
         ),
@@ -2136,13 +2153,13 @@ def cycle_count_view(request):
                 "location": adjustment.location_id,
                 "location_name": adjustment.location.name,
                 "user": adjustment.user.full_name,
-                "qty": _q2(qty),
+                "qty": _qty(qty),
                 # No batch history: the variance has no cost, so its pesos are None.
                 "value": None if cost is None else _q2(qty * cost),
             }
         )
 
-    variance = _q2(sum((r["qty"] for r in rows), _ZERO))
+    variance = _qty(sum((r["qty"] for r in rows), _ZERO))
     on_hand = (
         InventoryBatch.objects.filter(
             variant_id__in=corrected_variant_ids, current_qty__gt=0
@@ -2155,7 +2172,7 @@ def cycle_count_view(request):
         "qty": variance,
         "value": _costed_total(rows),
         "missing_cost_lines": sum(1 for r in rows if r["value"] is None),
-        "on_hand_qty": _q2(on_hand),
+        "on_hand_qty": _qty(on_hand),
         "shrinkage_percent": (
             _q2((-variance / counted) * Decimal(100)) if counted > 0 else None
         ),
@@ -2245,7 +2262,7 @@ def expiry_view(request):
                 "variant": batch["variant__variant_name"],
                 "uom": batch["variant__base_uom__code"],
                 "location": batch["location__name"],
-                "qty": _q2(batch["current_qty"]),
+                "qty": _qty(batch["current_qty"]),
                 "value": value,
                 "expires_on": str(expires_on),
                 "days_left": days_left,
@@ -2262,7 +2279,7 @@ def expiry_view(request):
         bucket_value[row["bucket"]] += row["value"]
     totals = {
         "rows": len(rows),
-        "qty": _q2(sum((row["qty"] for row in rows), _ZERO)),
+        "qty": _qty(sum((row["qty"] for row in rows), _ZERO)),
         "value": _q2(sum((row["value"] for row in rows), _ZERO)),
         "value_expired": _q2(bucket_value["expired"]),
         "value_0_30": _q2(bucket_value["0-30"]),

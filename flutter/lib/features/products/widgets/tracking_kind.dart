@@ -30,6 +30,14 @@ enum TrackingKind {
     return TrackingKind.quantity;
   }
 
+  /// The pack a measured base is usually bought in, for examples:
+  /// "a SACK of 25 KG", "a ROLL of 150 M", "a CAN of 4 L".
+  String packExample(String code) => switch (this) {
+    TrackingKind.length => 'a ROLL of 150 $code',
+    TrackingKind.volume => 'a CAN of 4 $code',
+    _ => 'a SACK of 25 $code',
+  };
+
   /// [units] of this kind, in the order the server listed them.
   List<UnitOfMeasure> unitsIn(List<UnitOfMeasure> units) => [
     for (final unit in units)
