@@ -233,6 +233,7 @@ void main() {
           'base_name': 'Portland Cement',
           'description': 'General purpose',
           'image_url': '',
+          'is_active': true,
           // Owner ruling: a create states the switch the form shows, so goods the
           // shop never discounts (cement) are created with it off.
           'allow_discount': true,
@@ -255,6 +256,8 @@ void main() {
           'conversion_factor': 1,
           'default_selling_price': 275.5,
           'barcode_qr': 'QB-9001',
+          'credit_markup_kind': 'NONE',
+          'credit_markup_value': 0.0,
         });
 
         expect(created.productId, 11);
@@ -426,6 +429,8 @@ void main() {
         'conversion_factor': 1,
         'default_selling_price': 6.75,
         'barcode_qr': '',
+        'credit_markup_kind': 'NONE',
+        'credit_markup_value': 0.0,
       });
       expect(adapter.bodiesSent[3], {
         'variant': 22,

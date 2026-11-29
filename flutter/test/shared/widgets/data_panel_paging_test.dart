@@ -319,8 +319,11 @@ void main() {
   testWidgets('Tab reaches Next and Enter turns the page', (tester) async {
     await pumpUnbounded(tester, panel(rows(60)));
 
-    // Previous is disabled on page 1, so it is not a focus stop: the first Tab
-    // lands on Next.
+    // The first Tab lands on the "Items per page" picker (custom pagination,
+    // 3a9c923a). Previous is disabled on page 1, so it is not a focus stop:
+    // the second Tab lands on Next.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

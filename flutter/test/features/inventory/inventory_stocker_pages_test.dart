@@ -28,7 +28,6 @@ import 'package:client/data/services/sales_service.dart';
 import 'package:client/features/auth/viewmodels/auth_viewmodel.dart';
 import 'package:client/features/inventory/viewmodels/inventory_viewmodel.dart';
 import 'package:client/features/inventory/views/inventory_reports_page.dart';
-import 'package:client/features/inventory/views/inventory_returns_page.dart';
 import 'package:client/features/inventory/views/inventory_settings_page.dart';
 import 'package:client/features/sales/viewmodels/inventory_sales_viewmodel.dart';
 import 'package:client/shared/widgets/empty_state.dart';
@@ -42,41 +41,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../support/phase4_fakes.dart';
 
 class _StubSalesService extends SalesService {
-  _StubSalesService({this.rows = const [], this.failure});
-
-  final List<TransactionRecord> rows;
-  final String? failure;
-
   @override
-  Future<List<TransactionRecord>> fetchTransactions({String? source}) async {
-    final failure = this.failure;
-    if (failure != null) throw SalesServiceException(failure);
-    return rows;
-  }
+  Future<List<TransactionRecord>> fetchTransactions({String? source}) async =>
+      const [];
 }
-
-TransactionRecord _returnRow() => TransactionRecord(
-  id: 10,
-  transactionNo: 'TRX-20261019-0002',
-  transDate: DateTime(2026, 10, 19, 9),
-  customerId: 3,
-  customerName: 'Dela Cruz Construction',
-  cashierName: 'Cashy Ir',
-  source: 'RETURN',
-  originalTransactionId: 9,
-  status: 'COMPLETED',
-  grandTotal: -50,
-  items: const [
-    TransactionLineItem(
-      variantUomId: 1,
-      variantUomCode: 'BAG',
-      qty: -1,
-      unitPrice: 50,
-      subtotal: -50,
-    ),
-  ],
-  payments: const [TransactionPayment(method: 'CASH', amountTendered: -50)],
-);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -110,40 +78,9 @@ Future<void> _pump(
 }
 
 void main() {
-  group('Returns', () {
-    testWidgets('lists the live RETURN transactions', (tester) async {
-      await _pump(
-        tester,
-        const InventoryReturnsPage(),
-        sales: _StubSalesService(rows: [_returnRow()]),
-      );
-
-      expect(find.text('Returns & Refunds'), findsOneWidget);
-      expect(find.text('TRX-20261019-0002'), findsOneWidget);
-      expect(find.text('No returns recorded.'), findsNothing);
-    });
-
-    testWidgets('an empty result says so instead of showing a blank table', (
-      tester,
-    ) async {
-      await _pump(tester, const InventoryReturnsPage());
-      expect(find.text('No returns recorded.'), findsOneWidget);
-    });
-
-    testWidgets('a failed load shows the error with a retry', (tester) async {
-      await _pump(
-        tester,
-        const InventoryReturnsPage(),
-        sales: _StubSalesService(
-          failure: 'Cannot connect to the BuildPro server.',
-        ),
-      );
-
-      expect(find.textContaining('Cannot connect'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Retry'), findsOneWidget);
-    });
-  });
-
+  // The customer-returns list this group pinned became Supplier returns on
+  // 2026-11-25 (role cleanup); that page is covered by
+  // inventory_returns_page_test.dart.
   group('Reports', () {
     // Decision D4: the lock screen is gone. The page shows the stock value and
     // the low/out counts this role can already read, derived from the same
@@ -218,7 +155,8 @@ void main() {
     ) async {
       await _pump(tester, const InventorySettingsPage());
 
-      expect(find.text('Store information'), findsOneWidget);
+      // The side tab and the open panel's heading both read it.
+      expect(find.text('Store information'), findsWidgets);
       // D-03 moved these off `AdminMockData` and onto the constants both
       // Settings screens share, so the expected literals moved with them.
       expect(find.text('QB Hardware & Construction Supplies'), findsOneWidget);

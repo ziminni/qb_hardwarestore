@@ -200,4 +200,12 @@ void main() {
 
     expect(find.textContaining('Cannot connect'), findsOneWidget);
   });
+
+  testWidgets('an empty history says so instead of showing a blank table', (
+    tester,
+  ) async {
+    await pump(tester, returns: const []);
+
+    expect(find.text('No supplier returns recorded yet.'), findsOneWidget);
+  });
 }

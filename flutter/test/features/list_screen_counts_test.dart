@@ -10,6 +10,8 @@ import 'package:client/data/services/auth_service.dart';
 import 'package:client/features/auth/viewmodels/auth_viewmodel.dart';
 import 'package:client/data/models/role.dart';
 import 'package:client/data/models/supplier.dart';
+import 'package:client/data/models/supplier_returns.dart';
+import 'package:client/data/services/payables_service.dart';
 import 'package:client/data/models/user.dart';
 import 'package:client/features/admin/widgets/admin_audit_log_table.dart';
 import 'package:client/features/admin/widgets/admin_user_table.dart';
@@ -22,7 +24,6 @@ import 'package:client/features/sales/widgets/sales_transactions_content.dart';
 import 'package:client/features/suppliers/widgets/purchases_table.dart';
 import 'package:client/features/suppliers/widgets/suppliers_table.dart';
 import 'package:client/shared/widgets/data_panel.dart';
-import 'package:client/shared/widgets/filter_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -122,11 +123,10 @@ void main() {
     expect(find.text('Transactions'), findsOneWidget);
     expect(pillText(tester), '4');
 
+    // The Store Manager's list is the remodelled history (2026-11-25), with
+    // its own search box.
     await tester.enterText(
-      find.descendant(
-        of: find.byType(FilterBar),
-        matching: find.byType(TextField),
-      ),
+      find.byKey(const ValueKey('cashier-history-search')),
       'Northern',
     );
     await tester.pumpAndSettle();
@@ -207,13 +207,35 @@ void main() {
     expect(pillText(tester), '3');
   });
 
-  testWidgets('the returns list names itself and counts its rows', (
+  testWidgets('the supplier returns list names itself and counts its rows', (
     tester,
   ) async {
+    // The Stock Manager's Returns page lists SUPPLIER returns since the
+    // 2026-11-25 role cleanup (customer refunds live in Sales).
+    SupplierReturn supplierReturn(int id) => SupplierReturn(
+      id: id,
+      receiptId: 50 + id,
+      supplierId: 10,
+      supplierName: 'Holcim Distributors',
+      purchaseOrderId: 12,
+      billId: 200 + id,
+      reason: 'Damaged bags',
+      createdByName: 'Stocker One',
+      createdAt: DateTime(2026, 11, 25, 9),
+      creditNoteNumber: 'CN-$id',
+      creditNoteTotal: 100,
+      creditNoteRemaining: 100,
+      lines: const [],
+    );
     await pumpIn(
       tester,
       transactionsApp(
-        child: const InventoryReturnsPage(),
+        child: InventoryReturnsPage(
+          payablesService: _ReturnsPayables([
+            supplierReturn(1),
+            supplierReturn(2),
+          ]),
+        ),
         viewmodel: InventorySalesViewmodel(
           service: StubSalesService(rows: inventoryReturnsFixture()),
         ),
@@ -223,12 +245,12 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(DataPanel<InventoryReturn>),
-        matching: find.text('Returns'),
+        of: find.byType(DataPanel<SupplierReturn>),
+        matching: find.text('Supplier return history'),
       ),
       findsOneWidget,
     );
-    expect(pillText(tester), '4');
+    expect(pillText(tester), '2');
   });
 
   testWidgets('the stock list names itself and counts its records', (
@@ -261,4 +283,14 @@ void main() {
     );
     expect(pillText(tester), '2');
   });
+}
+
+class _ReturnsPayables extends PayablesService {
+  _ReturnsPayables(this.returns);
+
+  final List<SupplierReturn> returns;
+
+  @override
+  Future<List<SupplierReturn>> fetchReturns({int? supplierId}) async =>
+      returns;
 }

@@ -143,6 +143,9 @@ class InventorySalesViewmodel extends ChangeNotifier {
           sku: i.variantUomCode,
           quantity: i.qty,
           unitPrice: i.unitPrice,
+          variantId: i.variantId,
+          quantityBase: i.qtyBase,
+          baseUnitCode: i.baseUomCode,
         ),
     ],
     // Phase 4 F4: the discount and the VAT split come from the server, so the
@@ -195,6 +198,9 @@ class InventorySalesViewmodel extends ChangeNotifier {
             sku: i.variantUomCode,
             quantity: i.qty,
             unitPrice: i.unitPrice,
+            variantId: i.variantId,
+            quantityBase: i.qtyBase,
+            baseUnitCode: i.baseUomCode,
           ),
       ],
     );

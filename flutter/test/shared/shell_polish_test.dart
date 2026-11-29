@@ -14,7 +14,11 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  // Expanded sidebar: the shell defaults to a collapsed rail, which has no
+  // row labels or account card to read.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({'sidebar_collapsed': false}),
+  );
 
   Future<void> pumpShell(
     WidgetTester tester, {
@@ -81,10 +85,15 @@ void main() {
     await pumpShell(tester);
     final initials = find.text('JD');
     expect(initials, findsOneWidget);
-    final clip = tester.widget<ClipPath>(
-      find.ancestor(of: initials, matching: find.byType(ClipPath)),
-    );
-    expect(clip.clipper, isA<HexagonClipper>());
+    // The account tile's rounded shape is a ClipPath further out; the avatar's
+    // own clip is the hexagon.
+    final clippers = [
+      for (final clip in tester.widgetList<ClipPath>(
+        find.ancestor(of: initials, matching: find.byType(ClipPath)),
+      ))
+        clip.clipper,
+    ];
+    expect(clippers, contains(isA<HexagonClipper>()));
     // WCAG AA for 12px text: the rendered ink on the rendered fill.
     final fill = tester
         .widget<ColoredBox>(

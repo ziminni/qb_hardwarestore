@@ -58,7 +58,7 @@ from .models import (
     VariantUOM,
 )
 from .serializers import VariantUOMSerializer
-from .services import process_goods_receipt
+from .services import add_measure_unit, add_part_unit, process_goods_receipt
 from .tests_storage_locations import StorageTestBase
 
 User = get_user_model()
@@ -532,6 +532,75 @@ class CataloguePreviewRowRuleTests(CatalogueImportTestBase):
             },
         )
         self.assertEqual(body["creates"], {"products": 0, "variants": 0, "units": 0})
+
+
+class CataloguePartAndMeasureUnitTests(CatalogueImportTestBase):
+    """Sell in parts and sell by measure survive an export -> import round trip.
+
+    A half bag exports as Units per base 0.5 and a kilo of a 40 kg bag as 0.025: the
+    same numbers must read back as "nothing changed", and a kilo's Units per base is
+    not a number the sheet may rewrite, because the kilo's size comes from its MEASURE
+    (40 KG per BAG), which `to_base_qty` uses for every sale and stock deduction.
+    """
+
+    def setUp(self):
+        super().setUp()
+        UnitOfMeasure.objects.filter(pk=self.uom.pk).update(is_whole=True)
+        self.uom.refresh_from_db()
+        self.kg, _ = UnitOfMeasure.objects.get_or_create(
+            code="KG", defaults={"name": "Kilogram", "is_whole": False}
+        )
+        UnitOfMeasure.objects.filter(pk=self.kg.pk).update(is_whole=False)
+        self.half = add_part_unit(
+            variant=self.variant,
+            parts=2,
+            default_selling_price=Decimal(6),
+            user=self.stocker,
+        )
+        self.kilo = add_measure_unit(
+            variant=self.variant,
+            uom=self.kg,
+            measure_per_base=Decimal(40),
+            default_selling_price=Decimal("0.30"),
+            user=self.stocker,
+        )
+
+    def _unit_row(self, unit, **overrides):
+        row = self._row(
+            unit_id=unit.pk,
+            unit_code=unit.uom.code,
+            # What the export writes: the stored factor, as Dart prints a double.
+            units_per_base=str(float(unit.conversion_factor)),
+            price=str(unit.default_selling_price),
+            barcode=unit.barcode_qr,
+        )
+        row.update(overrides)
+        return row
+
+    def test_an_unedited_export_with_part_and_measure_units_changes_nothing(self):
+        body = self._preview_ok(
+            [
+                self._row(),
+                self._sack_row(),
+                self._unit_row(self.half),
+                self._unit_row(self.kilo),
+            ]
+        )
+
+        self.assertEqual(body["errors"], [])
+        self.assertEqual(body["changes"], [])
+        self.assertEqual(body["unchanged"], 4)
+
+    def test_a_measured_units_per_base_cannot_be_rewritten_from_the_sheet(self):
+        body = self._preview_ok(
+            [self._row(), self._unit_row(self.kilo, units_per_base="0.05")]
+        )
+
+        self.assertEqual(self._codes(body), ["INVALID_SELLING_UNIT"])
+        self.assertEqual(body["errors"][0]["column"], "Units per base")
+        self.assertIn("by measure", body["errors"][0]["message"])
+        self.kilo.refresh_from_db()
+        self.assertEqual(self.kilo.conversion_factor, Decimal("0.025"))
 
 
 class CataloguePreviewWritesNothingTests(CatalogueImportTestBase):

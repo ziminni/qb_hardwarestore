@@ -42,12 +42,8 @@ Future<PosPaymentDetails?> _open(
   return result;
 }
 
-Future<void> _setMethod(WidgetTester tester, int row, String label) async {
-  await tester.tap(find.byKey(ValueKey('pos-tender-method-$row')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(label).last);
-  await tester.pumpAndSettle();
-}
+Future<void> _setMethod(WidgetTester tester, int row, String label) =>
+    chooseTenderMethod(tester, row, label);
 
 Future<void> _setAmount(WidgetTester tester, int row, String amount) async {
   await tester.enterText(

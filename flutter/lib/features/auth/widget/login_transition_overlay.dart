@@ -45,10 +45,10 @@ class LoginTransitionOverlay extends StatefulWidget {
 
 class _LoginTransitionOverlayState extends State<LoginTransitionOverlay>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: LoginTransitionOverlay.duration,
-  );
+  // Created in initState, not lazily: a lazy controller first built inside
+  // dispose() (no sign-in ever played) looks up TickerMode on a deactivated
+  // element and throws.
+  late final AnimationController _controller;
   late final AuthViewmodel _auth = context.read<AuthViewmodel>();
   final _contentKey = GlobalKey();
 
@@ -64,6 +64,10 @@ class _LoginTransitionOverlayState extends State<LoginTransitionOverlay>
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: LoginTransitionOverlay.duration,
+    );
     _wasSignedIn = _auth.isAuthenticated;
     _wasInitializing = _auth.isInitializing;
     _auth.addListener(_handleAuthChanged);

@@ -181,9 +181,9 @@ void main() {
     await tester.tap(find.text('close'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'Cash counted'), '250');
+    await tester.enterText(find.widgetWithText(TextField, 'Actual cash counted in drawer'), '250');
     await tester.enterText(
-      find.widgetWithText(TextField, 'Cash left in drawer'),
+      find.widgetWithText(TextField, 'Keep in drawer (Next shift float)'),
       '50',
     );
     await tester.pumpAndSettle();
@@ -198,8 +198,8 @@ void main() {
     await viewmodel.openShift(100);
     await tester.tap(find.text('close'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Cash counted'), '250');
-    await tester.tap(find.text('Drawer cleared'));
+    await tester.enterText(find.widgetWithText(TextField, 'Actual cash counted in drawer'), '250');
+    await tester.tap(find.text('Drawer cleared (take all cash out)'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Close shift'));
     await tester.pumpAndSettle();

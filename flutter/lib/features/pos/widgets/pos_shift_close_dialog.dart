@@ -254,279 +254,302 @@ class _CloseShiftDialogState extends State<_CloseShiftDialog> {
                   ],
                 ),
               ),
-          // Decision 06 / Phase 3 Task 3: record-and-WARN, never block. The
-          // carts are not deleted by the close and can still be resumed, so the
-          // cashier is told the count and may close anyway. A warning on every
-          // close would be a warning nobody reads, hence the > 0 guard.
-          if (widget.shift.heldCartCount > 0) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '${widget.shift.heldCartCount} held cart(s) remain. They stay '
-              'held and can be resumed later.',
-              style: TextStyle(
-                color: AppColors.warning,
-                fontWeight: FontWeight.w600,
+              // Decision 06 / Phase 3 Task 3: record-and-WARN, never block. The
+              // carts are not deleted by the close and can still be resumed, so the
+              // cashier is told the count and may close anyway. A warning on every
+              // close would be a warning nobody reads, hence the > 0 guard.
+              if (widget.shift.heldCartCount > 0) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  '${widget.shift.heldCartCount} held cart(s) remain. They stay '
+                  'held and can be resumed later.',
+                  style: TextStyle(
+                    color: AppColors.warning,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.sm),
+              TextButton.icon(
+                key: const ValueKey('shift-close-denoms-toggle'),
+                onPressed: () =>
+                    setState(() => _showDenominations = !_showDenominations),
+                icon: Icon(
+                  _showDenominations
+                      ? Icons.expand_less
+                      : Icons.payments_outlined,
+                  size: 18,
+                ),
+                label: Text(
+                  _showDenominations
+                      ? 'Hide bill & coin counter'
+                      : 'Count by bills & coins',
+                ),
               ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          TextButton.icon(
-            key: const ValueKey('shift-close-denoms-toggle'),
-            onPressed: () =>
-                setState(() => _showDenominations = !_showDenominations),
-            icon: Icon(
-              _showDenominations ? Icons.expand_less : Icons.payments_outlined,
-              size: 18,
-            ),
-            label: Text(
-              _showDenominations
-                  ? 'Hide bill & coin counter'
-                  : 'Count by bills & coins',
-            ),
-          ),
-          if (_showDenominations)
-            Container(
-              width: 420,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceSunken,
-                borderRadius: BorderRadius.circular(AppRadii.medium),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+              if (_showDenominations)
+                Container(
+                  width: 420,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSunken,
+                    borderRadius: BorderRadius.circular(AppRadii.medium),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'Bills & Coins',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Bills & Coins',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
                           ),
+                          if (_denominations.isNotEmpty)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              onPressed: () {
+                                for (final c in _denomControllers.values) {
+                                  c.clear();
+                                }
+                                _syncFromDenominations();
+                              },
+                              child: const Text('Clear'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 8,
+                        children: [
+                          for (final d in ShiftCashMovement.phpDenominations)
+                            SizedBox(
+                              width: 186,
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 58,
+                                    child: Text(
+                                      d.label,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 58,
+                                    child: TextField(
+                                      key: ValueKey('denom-${d.key}'),
+                                      controller: _denomControllers[d.key],
+                                      keyboardType: TextInputType.number,
+                                      inputFormatters: integerInputFormatters(),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        filled: true,
+                                        fillColor: AppColors.cardBackground,
+                                        contentPadding: EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 7,
+                                        ),
+                                        hintText: '0',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      onChanged: (_) =>
+                                          _syncFromDenominations(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      formatPeso(
+                                        (int.tryParse(
+                                                  _denomControllers[d.key]!.text
+                                                      .trim(),
+                                                ) ??
+                                                0) *
+                                            d.value,
+                                      ),
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                inputFormatters: decimalInputFormatters(),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Actual cash counted in drawer',
+                  helperText:
+                      'Total physical cash inside the register right now (or use the bill & coin counter above).',
+                  errorText: _controller.text.trim().isNotEmpty && count == null
+                      ? 'Enter a valid non-negative cash amount.'
+                      : null,
+                  prefixText: '₱ ',
+                  border: const OutlineInputBorder(),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              if (count != null && expected != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Builder(
+                  builder: (_) {
+                    final variance = count - expected;
+                    final color = posVarianceColor(variance);
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(AppRadii.small),
+                        border: Border.all(
+                          color: color.withValues(alpha: 0.35),
                         ),
                       ),
-                      if (_denominations.isNotEmpty)
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Variance (${posVarianceWord(variance)})',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: color,
+                            ),
                           ),
-                          onPressed: () {
-                            for (final c in _denomControllers.values) {
-                              c.clear();
-                            }
-                            _syncFromDenominations();
-                          },
-                          child: const Text('Clear'),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      for (final d in ShiftCashMovement.phpDenominations)
-                        SizedBox(
-                          width: 186,
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 58,
-                                child: Text(
-                                  d.label,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                width: 58,
-                                child: TextField(
-                                  key: ValueKey('denom-${d.key}'),
-                                  controller: _denomControllers[d.key],
-                                  keyboardType: TextInputType.number,
-                                  inputFormatters: integerInputFormatters(),
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: AppColors.cardBackground,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 7,
-                                    ),
-                                    hintText: '0',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  onChanged: (_) => _syncFromDenominations(),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  formatPeso(
-                                    (int.tryParse(
-                                              _denomControllers[d.key]!.text
-                                                  .trim(),
-                                            ) ??
-                                            0) *
-                                        d.value,
-                                  ),
-                                  textAlign: TextAlign.right,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppColors.textSecondary,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            posVarianceText(variance),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: color,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              // Owner ruling (drawer carry): what stays behind for the next shift.
+              // Optional on purpose - an unanswered question is stored as "not
+              // recorded", which is a different fact from a cleared drawer.
+              TextField(
+                controller: _leftController,
+                enabled: !_cleared,
+                inputFormatters: decimalInputFormatters(),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Keep in drawer (Next shift float)',
+                  prefixText: '₱ ',
+                  border: const OutlineInputBorder(),
+                  helperText: count == null
+                      ? 'Enter actual cash counted first.'
+                      : 'Stays in the register for the next cashier; the rest goes to Safe Deposit.',
+                  errorText: _cashLeftValid
+                      ? null
+                      : 'Enter 0 or more, up to the counted cash.',
+                ),
+                onChanged: (_) => setState(() {}),
               ),
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            inputFormatters: decimalInputFormatters(),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Actual cash counted in drawer',
-              helperText:
-                  'Total physical cash inside the register right now (or use the bill & coin counter above).',
-              errorText: _controller.text.trim().isNotEmpty && count == null
-                  ? 'Enter a valid non-negative cash amount.'
-                  : null,
-              prefixText: '₱ ',
-              border: const OutlineInputBorder(),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (count != null && expected != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Builder(
-              builder: (_) {
-                final variance = count - expected;
-                final color = posVarianceColor(variance);
-                return Container(
+              CheckboxListTile(
+                value: _cleared,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('Drawer cleared (take all cash out)'),
+                subtitle: const Text(
+                  'Leaves ₱0.00 in the drawer for the next shift.',
+                ),
+                onChanged: (value) => setState(() => _cleared = value ?? false),
+              ),
+              if (cashLeft != null && count != null)
+                Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.08),
+                    color: AppColors.brandGold.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppRadii.small),
-                    border: Border.all(color: color.withValues(alpha: 0.35)),
+                    border: Border.all(color: AppColors.brandGold),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Variance (${posVarianceWord(variance)})',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: color,
+                      // Expanded: at a larger text size the label and the amount
+                      // overflowed the 460 px dialog; the label wraps instead.
+                      const Expanded(
+                        child: Text(
+                          'Safe deposit (cash to hand over)',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
-                        posVarianceText(variance),
-                        style: TextStyle(
+                        formatPeso(count - cashLeft),
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: color,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: AppColors.textPrimary,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
-                );
-              },
-            ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          // Owner ruling (drawer carry): what stays behind for the next shift.
-          // Optional on purpose - an unanswered question is stored as "not
-          // recorded", which is a different fact from a cleared drawer.
-          TextField(
-            controller: _leftController,
-            enabled: !_cleared,
-            inputFormatters: decimalInputFormatters(),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Keep in drawer (Next shift float)',
-              prefixText: '₱ ',
-              border: const OutlineInputBorder(),
-              helperText: count == null
-                  ? 'Enter actual cash counted first.'
-                  : 'Stays in the register for the next cashier; the rest goes to Safe Deposit.',
-              errorText: _cashLeftValid
-                  ? null
-                  : 'Enter 0 or more, up to the counted cash.',
-            ),
-            onChanged: (_) => setState(() {}),
+                ),
+            ],
           ),
-          CheckboxListTile(
-            value: _cleared,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Drawer cleared (take all cash out)'),
-            subtitle: const Text('Leaves ₱0.00 in the drawer for the next shift.'),
-            onChanged: (value) => setState(() => _cleared = value ?? false),
-          ),
-          if (cashLeft != null && count != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.brandGold.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppRadii.small),
-                border: Border.all(color: AppColors.brandGold),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Safe deposit (cash to hand over)',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    formatPeso(count - cashLeft),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-        ),
         ),
       ),
       actions: [

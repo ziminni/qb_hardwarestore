@@ -23,21 +23,37 @@ class SalesTopProducts extends StatelessWidget {
     final catalogue =
         context.watch<InventoryViewmodel?>()?.catalogue ??
         const <CatalogueItem>[];
-    final names = <int, String>{
+    final variantNames = <int, String>{
+      for (final item in catalogue) item.variant.id: item.displayName,
+    };
+    final unitNames = <int, String>{
       for (final item in catalogue) item.uom.id: item.displayName,
     };
 
-    // Grouped by selling unit, not by its code: two products sold by the piece
-    // both read "PC", and merging them would report one made-up seller.
-    final totals = <int, ({String code, double quantity, double revenue})>{};
+    // Grouped by PRODUCT VARIANT in its base unit: 10 whole bags and one half
+    // bag of the same cement are one product that sold 10.5 bags, not two
+    // rows. Never by the unit's code either: two products sold by the piece
+    // both read "PC". A line from an older server that names no variant falls
+    // back to its own selling unit (a negative key, so it cannot collide).
+    final totals =
+        <int, ({String? name, String code, double quantity, double revenue})>{};
     for (final sale in sales.where(
       (item) => item.status == InventorySaleStatus.completed,
     )) {
       for (final line in sale.lines) {
-        final previous = totals[line.variantUomId];
-        totals[line.variantUomId] = (
-          code: previous?.code ?? line.sku,
-          quantity: (previous?.quantity ?? 0) + line.quantity,
+        final variantId = line.variantId;
+        final key = variantId ?? -line.variantUomId;
+        final previous = totals[key];
+        totals[key] = (
+          name:
+              previous?.name ??
+              (variantId == null ? null : variantNames[variantId]) ??
+              unitNames[line.variantUomId],
+          code:
+              previous?.code ??
+              (line.baseUnitCode.isNotEmpty ? line.baseUnitCode : line.sku),
+          quantity:
+              (previous?.quantity ?? 0) + (line.quantityBase ?? line.quantity),
           revenue: (previous?.revenue ?? 0) + line.subtotal,
         );
       }
@@ -74,7 +90,7 @@ class SalesTopProducts extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          names[products[index].key] ??
+                          products[index].value.name ??
                               products[index].value.code,
                           // Two lines: a product name is what the manager reads
                           // this panel for, and "GI Sheet Plain 0.9mm x…" no
@@ -86,10 +102,7 @@ class SalesTopProducts extends StatelessWidget {
                         // second line; without one the code IS the title, so
                         // repeating it would say nothing.
                         Text(
-                          _soldLine(
-                            names[products[index].key],
-                            products[index].value,
-                          ),
+                          _soldLine(products[index].value),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -107,12 +120,12 @@ class SalesTopProducts extends StatelessWidget {
     );
   }
 
-  /// "PC · 6 sold", or just "6 sold" when the code is already the title.
+  /// "BAG · 10.5 sold", or just "10.5 sold" when the code is already the title.
+  /// Not rounded: half a bag is a real half, and 10.5 must not read as 11.
   String _soldLine(
-    String? name,
-    ({String code, double quantity, double revenue}) product,
+    ({String? name, String code, double quantity, double revenue}) product,
   ) {
-    final sold = formatCount(product.quantity.round());
-    return name == null ? '$sold sold' : '${product.code} · $sold sold';
+    final sold = formatQuantity(product.quantity);
+    return product.name == null ? '$sold sold' : '${product.code} · $sold sold';
   }
 }

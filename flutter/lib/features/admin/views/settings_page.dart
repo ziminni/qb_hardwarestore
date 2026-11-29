@@ -434,6 +434,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               Switch(
+                key: const ValueKey('settings-vat-registered'),
                 value: _vatRegistered,
                 onChanged: isSaving
                     ? null

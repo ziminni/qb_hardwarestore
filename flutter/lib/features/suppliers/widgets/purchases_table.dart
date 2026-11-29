@@ -122,42 +122,50 @@ class PurchasesTable extends StatelessWidget {
         ),
         DataPanelColumn<PurchaseOrder>(
           label: 'Actions',
-          flex: 2,
-          cell: (order) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: 'View purchase order',
-                onPressed: () => onView(order),
-                icon: const Icon(Icons.visibility_outlined, size: 18),
-              ),
-              if (onExportPdf != null)
+          // Up to four 48 px buttons since Export PO PDF joined (2026-11-25):
+          // a flex of 2 overflowed by 23 px even at 1600 px. The wider column
+          // fits them; the FittedBox only shrinks them on a narrower window
+          // instead of painting overflow stripes over the row.
+          flex: 3,
+          cell: (order) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 IconButton(
-                  key: ValueKey('PurchasesTable.pdf.${order.id}'),
-                  tooltip: 'Export PO PDF',
-                  onPressed: () => onExportPdf!(order),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  tooltip: 'View purchase order',
+                  onPressed: () => onView(order),
+                  icon: const Icon(Icons.visibility_outlined, size: 18),
                 ),
-              if (order.canPlace)
-                IconButton(
-                  tooltip: 'Place purchase order',
-                  onPressed: () => onPlace(order),
-                  icon: const Icon(Icons.send_outlined, size: 18),
-                ),
-              if (order.status == PurchaseStatus.ordered ||
-                  order.status == PurchaseStatus.partial)
-                IconButton(
-                  tooltip: 'Receive purchase order',
-                  onPressed: () => onReceive(order),
-                  icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
-                ),
-              if (order.canCancel)
-                IconButton(
-                  tooltip: 'Cancel purchase order',
-                  onPressed: () => onCancel(order),
-                  icon: const Icon(Icons.block_outlined, size: 18),
-                ),
-            ],
+                if (onExportPdf != null)
+                  IconButton(
+                    key: ValueKey('PurchasesTable.pdf.${order.id}'),
+                    tooltip: 'Export PO PDF',
+                    onPressed: () => onExportPdf!(order),
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  ),
+                if (order.canPlace)
+                  IconButton(
+                    tooltip: 'Place purchase order',
+                    onPressed: () => onPlace(order),
+                    icon: const Icon(Icons.send_outlined, size: 18),
+                  ),
+                if (order.status == PurchaseStatus.ordered ||
+                    order.status == PurchaseStatus.partial)
+                  IconButton(
+                    tooltip: 'Receive purchase order',
+                    onPressed: () => onReceive(order),
+                    icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
+                  ),
+                if (order.canCancel)
+                  IconButton(
+                    tooltip: 'Cancel purchase order',
+                    onPressed: () => onCancel(order),
+                    icon: const Icon(Icons.block_outlined, size: 18),
+                  ),
+              ],
+            ),
           ),
         ),
       ],

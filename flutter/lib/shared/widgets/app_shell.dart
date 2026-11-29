@@ -396,6 +396,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 /// Both halves swallow a failure on purpose: a missing or unreadable store
 /// (a test binding, a platform without the plugin) must not stop the shell
 /// from rendering, and the fallback is the wide window's own default.
+/// The width the shell's header row has for its title, date and actions.
+///
+/// The window width says little about it: the sidebar beside the header may
+/// be the full panel, the icon rail or absent. Header actions that shorten
+/// themselves (the till's shift buttons) read this instead, so the page title
+/// is never squeezed to nothing between breakpoints.
+class ShellHeaderRoom extends InheritedWidget {
+  const ShellHeaderRoom({super.key, required this.width, required super.child});
+
+  final double width;
+
+  /// The header's width, or null outside a shell header.
+  static double? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellHeaderRoom>()?.width;
+
+  @override
+  bool updateShouldNotify(ShellHeaderRoom oldWidget) =>
+      width != oldWidget.width;
+}
+
 class SidebarCollapsePreference {
   const SidebarCollapsePreference._();
 
@@ -953,101 +973,106 @@ class _Header extends StatelessWidget {
                         !showMenuButton &&
                         constraints.maxWidth >= minWidthForDate;
 
-                    return Row(
-                      children: [
-                        if (showMenuButton) ...[
-                          SizedBox(
-                            width: 38,
-                            height: 38,
-                            child: IconButton(
-                              tooltip: 'Open menu',
-                              onPressed: () =>
-                                  Scaffold.of(context).openDrawer(),
-                              padding: EdgeInsets.zero,
-                              style: IconButton.styleFrom(
-                                backgroundColor: p.surfaceSunken,
-                                foregroundColor: p.textPrimary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.small,
+                    return ShellHeaderRoom(
+                      width: constraints.maxWidth,
+                      child: Row(
+                        children: [
+                          if (showMenuButton) ...[
+                            SizedBox(
+                              width: 38,
+                              height: 38,
+                              child: IconButton(
+                                tooltip: 'Open menu',
+                                onPressed: () =>
+                                    Scaffold.of(context).openDrawer(),
+                                padding: EdgeInsets.zero,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: p.surfaceSunken,
+                                  foregroundColor: p.textPrimary,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.small,
+                                    ),
+                                    side: BorderSide(color: p.border),
                                   ),
-                                  side: BorderSide(color: p.border),
                                 ),
+                                icon: const Icon(Icons.menu_rounded, size: 20),
                               ),
-                              icon: const Icon(Icons.menu_rounded, size: 20),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                          ],
+                          Container(
+                            width: 3.5,
+                            height: hasSubtitle ? 32 : 22,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(2),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [p.accent, p.accentLight],
+                              ),
                             ),
                           ),
-                          const SizedBox(width: AppSpacing.md),
-                        ],
-                        Container(
-                          width: 3.5,
-                          height: hasSubtitle ? 32 : 22,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(2),
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [p.accent, p.accentLight],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        // Single Expanded: fills all free width so the date
-                        // pill and action buttons always anchor flush right.
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                shell.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyles.h3.copyWith(
-                                  fontFamily: AppTextStyles.cinzelFont,
-                                  fontSize: showMenuButton ? 17 : 19,
-                                  fontWeight: FontWeight.w700,
-                                  color: p.textPrimary,
-                                  letterSpacing: 0.35,
-                                  height: 1.15,
-                                ),
-                              ),
-                              if (hasSubtitle) ...[
-                                const SizedBox(height: 1),
+                          const SizedBox(width: 10),
+                          // Single Expanded: fills all free width so the date
+                          // pill and action buttons always anchor flush right.
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  shell.subtitle,
+                                  shell.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: AppTextStyles.bodySmall.copyWith(
-                                    fontSize: 12,
-                                    color: p.textSecondary,
-                                    height: 1.25,
+                                  style: AppTextStyles.h3.copyWith(
+                                    fontFamily: AppTextStyles.cinzelFont,
+                                    fontSize: showMenuButton ? 17 : 19,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.textPrimary,
+                                    letterSpacing: 0.35,
+                                    height: 1.15,
                                   ),
                                 ),
+                                if (hasSubtitle) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    shell.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      fontSize: 12,
+                                      color: p.textSecondary,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        if (showDatePill) ...[
-                          const SizedBox(width: AppSpacing.md),
-                          _HeaderDatePill(palette: p),
-                          if (hasTrailingActions) ...[
+                          if (showDatePill) ...[
                             const SizedBox(width: AppSpacing.md),
-                            Container(width: 1, height: 22, color: p.border),
+                            _HeaderDatePill(palette: p),
+                            if (hasTrailingActions) ...[
+                              const SizedBox(width: AppSpacing.md),
+                              Container(width: 1, height: 22, color: p.border),
+                            ],
+                          ],
+                          // Multi-area staff switch areas from here (Phase 4 F3b).
+                          // Single-area accounts still mount the widget (it draws
+                          // SizedBox.shrink()); a merged account retires it.
+                          if (hasSwitcher) const SizedBox(width: AppSpacing.md),
+                          if (showAreaSwitcher) const AreaSwitcherMenu(),
+                          if (shell.actions.isNotEmpty) ...[
+                            SizedBox(
+                              width: hasSwitcher
+                                  ? AppSpacing.sm
+                                  : AppSpacing.md,
+                            ),
+                            ...shell.actions,
                           ],
                         ],
-                        // Multi-area staff switch areas from here (Phase 4 F3b).
-                        // Single-area accounts still mount the widget (it draws
-                        // SizedBox.shrink()); a merged account retires it.
-                        if (hasSwitcher) const SizedBox(width: AppSpacing.md),
-                        if (showAreaSwitcher) const AreaSwitcherMenu(),
-                        if (shell.actions.isNotEmpty) ...[
-                          SizedBox(
-                            width: hasSwitcher ? AppSpacing.sm : AppSpacing.md,
-                          ),
-                          ...shell.actions,
-                        ],
-                      ],
+                      ),
                     );
                   },
                 ),

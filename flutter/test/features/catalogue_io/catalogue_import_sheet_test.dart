@@ -95,6 +95,47 @@ void main() {
       expect(rows.single.values['active'], 'No');
     });
 
+    test('half bags, kilos and metres come back as the exported factor', () {
+      // Sell in parts (0.5, 0.25) and sell by measure (1/40 = 0.025 of a bag,
+      // 1/150 = 0.006667 of a roll): the server compares these strings with
+      // the stored factor, and a measured unit's factor may not be typed, so
+      // an unedited file must send back EXACTLY what it stored.
+      CatalogueSheetRow unit(int id, String code, double perBase) =>
+          CatalogueSheetRow(
+            productId: 6,
+            variantId: 8,
+            unitId: id,
+            category: 'Cement',
+            brand: 'Rhino',
+            productName: 'Portland Cement',
+            variantName: '40kg',
+            unitCode: code,
+            unitsPerBase: perBase,
+            price: 10,
+            barcode: '',
+            lowStockThreshold: 0,
+            storedAt: 'Store',
+            active: true,
+          );
+
+      final rows = parseCatalogueSheet(
+        catalogueXlsxBytes(
+          rows: [
+            unit(21, 'HALF', 0.5),
+            unit(22, 'QTR', 0.25),
+            unit(23, 'KG', 0.025),
+            unit(24, 'M', 0.006667),
+          ],
+          lists: CatalogueSheetLists.empty(),
+        ),
+      );
+
+      expect(
+        [for (final row in rows) row.values['units_per_base']],
+        ['0.5', '0.25', '0.025', '0.006667'],
+      );
+    });
+
     test('the parser reads every header the export writes', () {
       expect(
         catalogueImportColumns.values.toSet(),

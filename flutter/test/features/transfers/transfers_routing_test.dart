@@ -92,13 +92,16 @@ void main() {
   });
 
   group('every transfers entry is APPENDED', () {
-    test('the inventory sidebar has Transfers at 13 after Deliveries', () {
+    test('the inventory sidebar has Transfers at 12 after Settings', () {
+      // Owner 2026-11-25 (role cleanup): Deliveries and Price list left the
+      // Stock Manager's menu, so Transfers moved up from 13 to 12.
       final order = _areaOrder(AppAreas.inventory);
-      expect(order, hasLength(16));
+      expect(order, hasLength(14));
       expect(order[8], 'inventoryReceiving');
       expect(order[9], 'inventoryReturns');
-      expect(order[12], 'inventoryDeliveries');
-      expect(order[13], 'inventoryTransfers');
+      expect(order, isNot(contains('inventoryDeliveries')));
+      expect(order[11], 'inventorySettings');
+      expect(order[12], 'inventoryTransfers');
     });
 
     test('the sales sidebar gains Transfers at 11, moving nothing', () {
@@ -125,9 +128,9 @@ void main() {
 
     test('the inventory and sales layouts render the entry they advertise', () {
       final inventoryLabels = AppDestinations.labelsFor(AppAreas.inventory);
-      expect(inventoryLabels, hasLength(16));
-      expect(inventoryLabels[12], 'Deliveries');
-      expect(inventoryLabels[13], 'Transfers');
+      expect(inventoryLabels, hasLength(14));
+      expect(inventoryLabels, isNot(contains('Deliveries')));
+      expect(inventoryLabels[12], 'Transfers');
 
       final salesLabels = SalesSkeletonLayout.navigationSections
           .expand((section) => section.destinations)
@@ -148,14 +151,18 @@ void main() {
 
     test('every transfers page declares its own shell index', () {
       final source = _read('lib/features/transfers/views/transfers_page.dart');
-      final declared = RegExp(
-        r'selectedNavigationIndex:\s*(\d+)',
-      ).allMatches(source).map((match) => int.parse(match.group(1)!)).toList();
-      // Stock still declares its row as a literal, pinned against the registry
-      // the sidebar renders.
+      // Stock LOOKS ITS ROW UP too since the role cleanup moved it (13 -> 12):
+      // a literal left behind would highlight the wrong entry.
       expect(
-        declared,
-        contains(AppDestinations.indexOf('transfers', AppAreas.inventory)),
+        RegExp(
+          r"indexOf\(\s*'transfers',\s*AppAreas\.inventory",
+        ).hasMatch(source),
+        isTrue,
+      );
+      expect(
+        RegExp(r'selectedNavigationIndex:\s*\d').hasMatch(source),
+        isFalse,
+        reason: 'no shell index is written as a literal',
       );
       // The sales page LOOKS ITS ROW UP: with Quotations back at 2 the row sits
       // at 11, so a literal would highlight Settings.

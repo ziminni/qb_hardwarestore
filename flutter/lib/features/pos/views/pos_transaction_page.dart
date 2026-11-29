@@ -38,6 +38,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:client/shared/widgets/app_shell.dart';
 
 class PosTransactionPage extends StatefulWidget {
   const PosTransactionPage({
@@ -585,90 +586,155 @@ class _PosTransactionPageState extends State<PosTransactionPage> {
     _restoreScannerFocus();
   }
 
+  /// Whether the shift actions must drop their labels to fit the header.
+  ///
+  /// Decided from the HEADER's width (the sidebar beside it may be the full
+  /// panel or the rail), and from the labels as they will actually render:
+  /// their text is measured in the current font and text scale. A fixed
+  /// width cannot be right for both, and a guess from the window width let
+  /// the full labels overflow the header (and squeeze the page title away)
+  /// whenever the text ran wider than expected, e.g. at a larger text size.
+  static bool _shiftActionsNarrow(BuildContext context, String float) {
+    final room = ShellHeaderRoom.maybeOf(context);
+    if (room == null) {
+      return MediaQuery.sizeOf(context).width < AppBreakpoints.rail;
+    }
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = DefaultTextStyle.of(context).style;
+    double textWidth(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: base.merge(style)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    final label =
+        Theme.of(context).textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+    const chip = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
+    // Around the text: each button 14 + 18 icon + 8 + 14, the chip 14 + 8 dot
+    // + 8 + 14, two 12 px gaps, the shell's 48 px lock button.
+    const chrome = 54 + 54 + 44 + 24 + 48;
+    final actions =
+        chrome +
+        textWidth('Attach OR', label) +
+        textWidth('Shift open · float $float', chip) +
+        textWidth('Close shift', label);
+    // Before the actions: the 12 px gap, the title's accent bar (13.5) and
+    // room for the title itself.
+    const titleRoom = 12 + 13.5 + 200;
+    // The date pill joins the header from 1360 px with three or more actions.
+    final datePill = room >= 1360 ? 200.0 : 0.0;
+    return room < actions + titleRoom + datePill;
+  }
+
   /// The header's shift chip and Close shift button.
   ///
-  /// On a narrow window the float drops out of the chip and the button keeps
-  /// only its icon, so the page title still has room.
+  /// When the header is short of room the float drops out of the chip and the
+  /// buttons keep only their icons, so the page title still has room. Each
+  /// control decides inside the header (a Builder), where its width is known.
   List<Widget> _shiftActions(BuildContext context, ShiftViewmodel shift) {
     final current = shift.currentShift!;
-    final narrow = MediaQuery.sizeOf(context).width < AppBreakpoints.rail;
     final float = formatPeso(current.openingFloat);
     return [
-      Tooltip(
-        // Store-ops Phase 1: the customer came back with the slip and wants the
-        // invoice number attached to it. Beside the shift actions because it is a
-        // till errand, not part of ringing a basket.
-        message: narrow
-            ? 'Attach OR invoice'
-            : 'Tag a sale with the paper OR invoice no.',
-        child: TextButton.icon(
-          key: const ValueKey('attach-or-button'),
-          onPressed: () => openAttachOrDialog(context),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.textPrimary,
-            minimumSize: const Size(44, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: const BorderSide(color: AppColors.border),
-            ),
-          ),
-          icon: const Icon(Icons.receipt_long_outlined, size: 18),
-          label: narrow ? const SizedBox.shrink() : const Text('Attach OR'),
-        ),
-      ),
-      const SizedBox(width: AppSpacing.md),
-      Tooltip(
-        message: 'Opening float $float',
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: AppColors.successTint,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.successText,
-                  shape: BoxShape.circle,
+      Builder(
+        builder: (context) {
+          final narrow = _shiftActionsNarrow(context, float);
+          return Tooltip(
+            // Store-ops Phase 1: the customer came back with the slip and wants the
+            // invoice number attached to it. Beside the shift actions because it is a
+            // till errand, not part of ringing a basket.
+            message: narrow
+                ? 'Attach OR invoice'
+                : 'Tag a sale with the paper OR invoice no.',
+            child: TextButton.icon(
+              key: const ValueKey('attach-or-button'),
+              onPressed: () => openAttachOrDialog(context),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: AppColors.border),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                narrow ? 'Shift open' : 'Shift open · float $float',
-                style: const TextStyle(
-                  color: AppColors.successText,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: narrow ? const SizedBox.shrink() : const Text('Attach OR'),
+            ),
+          );
+        },
       ),
       const SizedBox(width: AppSpacing.md),
-      Tooltip(
-        // Only the icon shows on a narrow window, so the name moves here.
-        message: narrow ? 'Close shift' : 'Count the drawer and end the shift',
-        child: TextButton.icon(
-          onPressed: () => showShiftCloseDialog(context, shift),
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.textPrimary,
-            minimumSize: const Size(44, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: const BorderSide(color: AppColors.border),
+      Builder(
+        builder: (context) {
+          final narrow = _shiftActionsNarrow(context, float);
+          return Tooltip(
+            message: 'Opening float $float',
+            child: Container(
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: AppColors.successTint,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppColors.successText,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    narrow ? 'Shift open' : 'Shift open · float $float',
+                    style: const TextStyle(
+                      color: AppColors.successText,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          icon: const Icon(Icons.lock_outline, size: 18),
-          label: narrow ? const SizedBox.shrink() : const Text('Close shift'),
-        ),
+          );
+        },
+      ),
+      const SizedBox(width: AppSpacing.md),
+      Builder(
+        builder: (context) {
+          final narrow = _shiftActionsNarrow(context, float);
+          return Tooltip(
+            // Only the icon shows on a narrow window, so the name moves here.
+            message: narrow
+                ? 'Close shift'
+                : 'Count the drawer and end the shift',
+            child: TextButton.icon(
+              onPressed: () => showShiftCloseDialog(context, shift),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: AppColors.border),
+                ),
+              ),
+              icon: const Icon(Icons.lock_outline, size: 18),
+              label: narrow
+                  ? const SizedBox.shrink()
+                  : const Text('Close shift'),
+            ),
+          );
+        },
       ),
     ];
   }
