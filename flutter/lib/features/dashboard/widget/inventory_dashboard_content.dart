@@ -341,7 +341,7 @@ class _InventoryDashboardContentState extends State<InventoryDashboardContent> {
                           ? StitchTone.warning
                           : StitchTone.danger),
                 subtitle:
-                    '${formatCount(inStock)} of ${formatCount(totalVariants)} variants healthy',
+                    '${formatCount(inStock)} of ${formatCount(totalVariants)} items healthy',
                 progress: healthyRatio,
               ),
               StitchKpiCard(
@@ -388,27 +388,27 @@ class _InventoryDashboardContentState extends State<InventoryDashboardContent> {
               final healthChart = DonutChart(
                 key: const ValueKey('inventory-dashboard-health-chart'),
                 title: 'Stock Composition / Health',
-                subtitle: 'Variants grouped by current stock status.',
-                centerLabel: 'Variants',
+                subtitle: 'Items grouped by current stock status.',
+                centerLabel: 'Items',
                 centerValue: formatCount(totalVariants),
                 slices: [
                   if (inStock > 0)
                     ShareSlice(
                       label: 'Healthy / In stock',
                       value: inStock.toDouble(),
-                      amountText: '${formatCount(inStock)} variants',
+                      amountText: '${formatCount(inStock)} items',
                     ),
                   if (lowStock > 0)
                     ShareSlice(
                       label: 'Low stock',
                       value: lowStock.toDouble(),
-                      amountText: '${formatCount(lowStock)} variants',
+                      amountText: '${formatCount(lowStock)} items',
                     ),
                   if (outOfStock > 0)
                     ShareSlice(
                       label: 'Out of stock',
                       value: outOfStock.toDouble(),
-                      amountText: '${formatCount(outOfStock)} variants',
+                      amountText: '${formatCount(outOfStock)} items',
                     ),
                 ],
               );

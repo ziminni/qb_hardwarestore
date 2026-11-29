@@ -431,7 +431,8 @@ class _PriceListPageBodyState extends State<_PriceListPageBody> {
                     key: const ValueKey('price-list-search'),
                     controller: _catalogueSearchController,
                     decoration: InputDecoration(
-                      labelText: 'Search product, variant, unit, or barcode',
+                      labelText:
+                          'Search product, size or type, unit, or barcode',
                       prefixIcon: const Icon(Icons.search, size: 20),
                       suffixIcon: _catalogueQuery.isEmpty
                           ? null
@@ -577,7 +578,7 @@ class _PriceListPageBodyState extends State<_PriceListPageBody> {
       ),
       child: const Row(
         children: [
-          Expanded(flex: 3, child: Text('Product / Variant', style: style)),
+          Expanded(flex: 3, child: Text('Product · Size / type', style: style)),
           SizedBox(width: AppSpacing.sm),
           Expanded(flex: 2, child: Text('Unit', style: style)),
           SizedBox(width: AppSpacing.sm),

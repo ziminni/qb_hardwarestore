@@ -485,7 +485,7 @@ class _PurchasesFormDialogState extends State<PurchasesFormDialog> {
               controller: _searchController,
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
-                hintText: 'Search material, variant, or barcode',
+                hintText: 'Search material, size or type, or barcode',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _query.isEmpty
                     ? null

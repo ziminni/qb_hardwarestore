@@ -193,7 +193,7 @@ class _ProductsToolbarState extends State<ProductsToolbar> {
             builder: (context, constraints) {
               final search = FilterBar(
                 searchController: _searchController,
-                searchHint: 'Search name, description, brand, or variant',
+                searchHint: 'Search name, description, brand, size or type',
                 onSearchChanged: widget.onSearchChanged,
               );
               final filters = [

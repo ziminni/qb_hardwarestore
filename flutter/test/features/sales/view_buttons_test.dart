@@ -285,7 +285,7 @@ void main() {
       await _tapView(tester);
 
       expect(
-        _inSheet('Variant unit #42'),
+        _inSheet('Selling unit #42'),
         findsOneWidget,
         reason:
             'a manager who opened the sheet before the catalogue loaded '

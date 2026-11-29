@@ -233,7 +233,7 @@ void main() {
     expect(find.byType(AppDialog), findsOneWidget);
     expect(find.text('Import catalogue'), findsWidgets);
     expect(find.textContaining('1 new product'), findsOneWidget);
-    expect(find.textContaining('2 new variants'), findsOneWidget);
+    expect(find.textContaining('2 new sizes / types'), findsOneWidget);
     expect(find.textContaining('3 new selling units'), findsOneWidget);
     expect(find.textContaining('1 change'), findsOneWidget);
     expect(find.textContaining('7 rows unchanged'), findsOneWidget);

@@ -307,7 +307,7 @@ void main() {
               .having(
                 (e) => e.message,
                 'message',
-                'This variant already has a base-unit selling unit.',
+                'This size / type already has a base-unit selling unit.',
               ),
         ),
       );

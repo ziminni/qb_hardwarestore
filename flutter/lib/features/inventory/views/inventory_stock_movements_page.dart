@@ -176,7 +176,7 @@ class _InventoryStockMovementsPageState
       product: variant == null
           ? 'Product not in the catalogue'
           : _productName(inventory, variant),
-      variant: variant?.variantName ?? 'Variant not in the catalogue',
+      variant: variant?.variantName ?? 'Item not in the catalogue',
       unit: variant?.baseUomCode ?? '',
     );
   }
@@ -225,7 +225,7 @@ class _InventoryStockMovementsPageState
     // The first column is a card's title under 720 px of panel width, so it is
     // the product rather than the date, and it takes the most room.
     DataPanelColumn(
-      label: 'Product and variant',
+      label: 'Product and size / type',
       flex: 3,
       cell: (row) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -347,7 +347,7 @@ class _InventoryStockMovementsPageState
         children: [
           FilterBar(
             searchController: _search,
-            searchHint: 'Search product, variant, reason, or user',
+            searchHint: 'Search product, size or type, reason, or user',
             options: _periodChips.keys.toList(),
             selected: _datePreset.label,
             onSelected: (label) => _changeDate(_periodChips[label]!),

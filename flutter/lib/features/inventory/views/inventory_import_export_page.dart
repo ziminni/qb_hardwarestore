@@ -109,7 +109,7 @@ class _InventoryImportExportPageState extends State<InventoryImportExportPage> {
                 icon: Icons.table_view_outlined,
                 title: 'Export catalogue to Excel',
                 body:
-                    'Every product and variant with its unit, price, category '
+                    'Every product size / type with its unit, price, category '
                     'and where it is kept. Stock quantities are not in the file.',
                 action: 'Export',
                 onPressed: ready ? () => openCatalogueExport(context) : null,
@@ -120,7 +120,7 @@ class _InventoryImportExportPageState extends State<InventoryImportExportPage> {
                 title: 'Export stock records to Excel',
                 body:
                     'Live on-hand quantities, low-stock thresholds, unit cost, '
-                    'stock value, selling price, SKU and barcode per variant.',
+                    'stock value, selling price, SKU and barcode per size / type.',
                 action: 'Export stock',
                 onPressed: ready
                     ? () => exportStockRecordsToExcel(context)

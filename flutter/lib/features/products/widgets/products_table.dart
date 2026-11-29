@@ -279,7 +279,7 @@ class _ProductsTableState extends State<ProductsTable> {
         // their column, and the header was cut to "Varia...".
         DataPanelColumn<Product>(label: 'Product', flex: 3, cell: _productCell),
         DataPanelColumn<Product>(
-          label: 'Variants',
+          label: 'Sizes / types',
           numeric: true,
           flex: 2,
           cell: (product) => Text(
@@ -587,7 +587,7 @@ class _ProductsTableState extends State<ProductsTable> {
               const SizedBox(height: 2),
               Text(
                 '${formatCount(product.variants.length)} '
-                '${product.variants.length == 1 ? 'variant' : 'variants'}',
+                '${product.variants.length == 1 ? 'size / type' : 'sizes / types'}',
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
@@ -669,7 +669,7 @@ class _ProductsTableState extends State<ProductsTable> {
               subtitle: Text(
                 '${product.categoryName} · ${product.brandName} · '
                 '${formatCount(product.variants.length)} '
-                '${product.variants.length == 1 ? 'variant' : 'variants'}',
+                '${product.variants.length == 1 ? 'size / type' : 'sizes / types'}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12),
@@ -748,7 +748,7 @@ class _ProductsTableState extends State<ProductsTable> {
           const DataColumn(label: Text('Product')),
           const DataColumn(label: Text('Category')),
           const DataColumn(label: Text('Brand')),
-          const DataColumn(label: Text('Variants')),
+          const DataColumn(label: Text('Sizes / types')),
           const DataColumn(label: Text('Price')),
           const DataColumn(label: Text('Stock')),
           const DataColumn(label: Text('Actions')),

@@ -413,7 +413,7 @@ class ProductsService {
     // `INVALID_SELLING_UNIT` is deliberately ABSENT: the server's detail names
     // the exact rule that failed (a negative price, a factor that cannot be
     // stored, a part the item already has), which a fixed sentence used to hide.
-    'DUPLICATE_BASE_UNIT': 'This variant already has a base-unit selling unit.',
+    'DUPLICATE_BASE_UNIT': 'This size / type already has a base-unit selling unit.',
     'SELLING_UNIT_IN_USE':
         'This selling unit has already been sold, so its unit and factor are '
         'frozen. The price is still editable.',

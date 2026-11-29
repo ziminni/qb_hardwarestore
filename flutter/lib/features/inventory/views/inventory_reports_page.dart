@@ -164,7 +164,7 @@ class _Overview extends StatelessWidget {
         key: const ValueKey('reports-products'),
         label: 'PRODUCTS COUNTED',
         value: formatCount(productCount),
-        caption: '${formatCount(variantCount)} product variants',
+        caption: '${formatCount(variantCount)} items',
       ),
     ];
 

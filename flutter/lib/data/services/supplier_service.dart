@@ -205,7 +205,7 @@ class SupplierService {
         'That supplier is inactive. Reactivate it before ordering from it.',
     'INVALID_PO':
         'A purchase order needs at least one line, a quantity above zero, a '
-        'cost that is not negative, and only one line per variant.',
+        'cost that is not negative, and only one line per item.',
     'PO_LOCKED':
         'This order has already been placed, so it can no longer be edited.',
     'PO_HAS_RECEIPTS':

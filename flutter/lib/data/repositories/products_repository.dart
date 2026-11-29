@@ -13,7 +13,7 @@ import 'package:client/data/services/products_service.dart';
 /// server.
 enum ProductWriteStep {
   product('product'),
-  variant('variant'),
+  variant('size / type'),
   sellingUnit('selling unit');
 
   const ProductWriteStep(this.label);

@@ -271,7 +271,7 @@ void main() {
     }
   });
 
-  testWidgets('D-04: the "Variants" header is not cut to "Varia..." at 1.3x', (
+  testWidgets('D-04: the "Sizes / types" header is not cut at 1.3x', (
     tester,
   ) async {
     tester.view.physicalSize = _laptop;
@@ -324,7 +324,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      _paragraph(tester, 'Variants').didExceedMaxLines,
+      _paragraph(tester, 'Sizes / types').didExceedMaxLines,
       isFalse,
       reason: 'a header one word long must not be cut to "Varia..."',
     );
